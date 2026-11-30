@@ -1,7 +1,7 @@
 ﻿# 05 - Modelagem do Banco de Dados (DER)
 
 **Projeto:** MotorControl  
-**Versão:** 2.2  
+**Versão:** 2.3  
 **Data:** 30 de novembro de 2026  
 
 > Fonte da verdade do schema em runtime: `src/models/entities.py` + `src/migration.py` + tabela `config` via `ConfigRepository`.  
@@ -40,8 +40,8 @@ Relacionamentos:
 | bairro | str? | |
 | cidade | str? | |
 | estado | str? | |
-| gov_id | str? | CPF/CNPJ opcional; se preenchido: dígitos verificadores + unicidade |
-| status | str? | Soft delete: `Ativo` / `Inativo` |
+| gov_id | str? | CPF/CNPJ opcional; se preenchido: dígitos verificadores + unicidade (índice parcial `ux_cliente_gov_id` por dígitos) |
+| status | str? | Soft delete: `Ativo` / `Inativo` (inativo ainda ocupa o CPF/CNPJ; reativar em vez de cadastrar de novo) |
 
 ### `motor`
 
@@ -73,12 +73,14 @@ Relacionamentos:
 | polos | str | |
 | preco_rebobinagem | float | |
 
+**UNIQUE:** `(cv, fases, polos)` — índice `ux_precoservico_matriz`.
+
 ### `precopeca`
 
 | Campo | Tipo | Observação |
 |-------|------|------------|
 | id | int PK | |
-| nome | str | |
+| nome | str | Único case-insensitive (`ux_precopeca_nome` em `lower(trim(nome))`) |
 | preco_unitario | float | |
 
 ### `orcamento`
@@ -121,9 +123,15 @@ Criada via `sqlite3` em `ConfigRepository` (fora do SQLModel).
 
 ---
 
-## 3. Migração e colunas legadas
+## 3. Migração, índices e colunas legadas
 
-- **Fonte única:** `src/migration.py` (ALTER idempotente + backfill de `cliente_id` por nome).
+- **Fonte única:** `src/migration.py` (ALTER idempotente + backfill de `cliente_id` por nome + dedupe seguro + `CREATE UNIQUE INDEX IF NOT EXISTS`).
+- **Runtime:** `PRAGMA journal_mode=WAL` e `PRAGMA foreign_keys=ON` em toda conexão (`database.py`).
+- **Unicidade (anti-duplicidade):**
+  - `ux_cliente_gov_id` — parcial; ignora NULL/vazio/placeholder `000…`; chave = dígitos do CPF/CNPJ.
+  - `ux_precoservico_matriz` — `(cv, fases, polos)`.
+  - `ux_precopeca_nome` — `lower(trim(nome))`.
+- **Dedupe na migração (critério seguro):** antes de criar o índice, remove duplicatas mantendo o menor `id` (em `gov_id`, prefere registro `Ativo`); placeholders `000.000.000-00` viram `NULL`.
 - **Alembic:** aposentado; não usar para novas mudanças.
 - Bancos antigos podem ainda ter colunas fantasma criadas por migrações anteriores (`serial_number`, `desconto`, etc.). A UI/ORM atual **não** as usa; não são removidas automaticamente (SQLite).
 

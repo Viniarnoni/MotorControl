@@ -1,15 +1,61 @@
-﻿from sqlmodel import select
+﻿from typing import Optional
+
+from sqlmodel import select
+
 from src.core.database import get_session
+from src.core.db_errors import traduzir_integrity_ou_none
 from src.models.entities import PrecoPeca
+
+
+class PrecoPecaRepositoryError(ValueError):
+    """Erro de regra no catálogo de peças."""
+
 
 class PrecoPecaRepository:
     @staticmethod
-    def create(peca: PrecoPeca):
+    def find_by_nome(
+        nome: str, *, exclude_id: Optional[int] = None
+    ) -> Optional[PrecoPeca]:
+        alvo = (nome or "").strip().lower()
+        if not alvo:
+            return None
         with get_session() as session:
-            session.add(peca)
-            session.commit()
-            session.refresh(peca)
-            return peca
+            for peca in session.exec(select(PrecoPeca)).all():
+                if exclude_id is not None and peca.id == exclude_id:
+                    continue
+                if (peca.nome or "").strip().lower() == alvo:
+                    return peca
+        return None
+
+    @staticmethod
+    def _validar(peca: PrecoPeca) -> None:
+        nome = (peca.nome or "").strip()
+        if not nome:
+            raise PrecoPecaRepositoryError("O nome da peça é obrigatório.")
+        if peca.preco_unitario is None or float(peca.preco_unitario) < 0:
+            raise PrecoPecaRepositoryError("Informe um preço unitário válido (zero ou maior).")
+        existente = PrecoPecaRepository.find_by_nome(nome, exclude_id=peca.id)
+        if existente:
+            raise PrecoPecaRepositoryError(
+                "Já existe uma peça com este nome cadastrada."
+            )
+        peca.nome = nome
+
+    @staticmethod
+    def create(peca: PrecoPeca):
+        PrecoPecaRepository._validar(peca)
+        with get_session() as session:
+            try:
+                session.add(peca)
+                session.commit()
+                session.refresh(peca)
+                return peca
+            except Exception as ex:
+                session.rollback()
+                msg = traduzir_integrity_ou_none(ex)
+                if msg:
+                    raise PrecoPecaRepositoryError(msg) from ex
+                raise
 
     @staticmethod
     def get_all():

@@ -1,7 +1,13 @@
 ﻿import flet as ft
 from src.models.entities import PrecoServico, PrecoPeca
-from src.repositories.preco_servico_repo import PrecoServicoRepository
-from src.repositories.preco_peca_repo import PrecoPecaRepository
+from src.repositories.preco_servico_repo import (
+    PrecoServicoRepository,
+    PrecoServicoRepositoryError,
+)
+from src.repositories.preco_peca_repo import (
+    PrecoPecaRepository,
+    PrecoPecaRepositoryError,
+)
 
 class TabelaPrecoView(ft.Container):
     def __init__(self, page: ft.Page):
@@ -15,7 +21,7 @@ class TabelaPrecoView(ft.Container):
         self.dlg_confirmacao = ft.AlertDialog(
             modal=True,
             title=ft.Row([ft.Icon(ft.Icons.WARNING_AMBER_ROUNDED, color=ft.Colors.AMBER_400), ft.Text("Confirmar Exclusão")]),
-            content=ft.Text("Tem a certeza de que deseja excluir este item permanentemente?"),
+            content=ft.Text("Tem certeza de que deseja excluir este item permanentemente?"),
             actions=[
                 ft.TextButton("Cancelar", on_click=self.fechar_dialogo_exclusao),
                 ft.TextButton("Excluir", icon=ft.Icons.DELETE_FOREVER, icon_color=ft.Colors.RED_400, on_click=self.executar_exclusao),
@@ -209,6 +215,8 @@ class TabelaPrecoView(ft.Container):
             # Mostra o aviso de sucesso
             self.mostrar_snackbar("✅ Preço de Mão de Obra cadastrado!", ft.Colors.GREEN_700)
             
+        except PrecoServicoRepositoryError as ex:
+            self.mostrar_snackbar(f"⚠️ {ex}", ft.Colors.ORANGE_800)
         except ValueError:
             self.mostrar_snackbar("⚠️ Valor de preço inválido!", ft.Colors.RED_600)
 
@@ -230,5 +238,7 @@ class TabelaPrecoView(ft.Container):
             # Mostra o aviso de sucesso
             self.mostrar_snackbar("✅ Peça cadastrada com sucesso!", ft.Colors.GREEN_700)
             
+        except PrecoPecaRepositoryError as ex:
+            self.mostrar_snackbar(f"⚠️ {ex}", ft.Colors.ORANGE_800)
         except ValueError:
             self.mostrar_snackbar("⚠️ Valor de preço inválido!", ft.Colors.RED_600)

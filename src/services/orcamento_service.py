@@ -11,8 +11,10 @@ from typing import Any, Optional
 from sqlmodel import select
 
 from src.core.database import get_session
+from src.core.db_errors import traduzir_integrity_ou_none
 from src.models.entities import (
     STATUS_ORCAMENTO,
+    Cliente,
     ItemOrcamento,
     Motor,
     Orcamento,
@@ -80,6 +82,21 @@ class OrcamentoService:
         ]
 
     @staticmethod
+    def _validar_vinculos(motor: Motor, cliente_id: Optional[int]) -> None:
+        if motor is None or motor.id is None:
+            raise OrcamentoServiceError("Selecione um motor válido para o orçamento.")
+        with get_session() as session:
+            motor_db = session.get(Motor, motor.id)
+            if motor_db is None:
+                raise OrcamentoServiceError("Motor não encontrado no banco.")
+            if cliente_id is not None:
+                cliente = session.get(Cliente, cliente_id)
+                if cliente is None:
+                    raise OrcamentoServiceError(
+                        "Cliente vinculado ao motor não existe. Atualize o cadastro do motor."
+                    )
+
+    @staticmethod
     def salvar(
         motor: Motor,
         *,
@@ -101,65 +118,76 @@ class OrcamentoService:
         cliente_nome = motor.cliente or ""
         cliente_id = getattr(motor, "cliente_id", None)
         motor_descricao = OrcamentoService.descricao_motor(motor)
+        OrcamentoService._validar_vinculos(motor, cliente_id)
 
         with get_session() as session:
-            if orcamento_id:
-                orcamento_db = session.get(Orcamento, orcamento_id)
-                if not orcamento_db:
-                    raise OrcamentoServiceError("Orçamento não encontrado.")
-                orcamento_db.motor_id = motor.id
-                orcamento_db.motor_descricao = motor_descricao
-                orcamento_db.cliente_nome = cliente_nome
-                orcamento_db.cliente_id = cliente_id
-                orcamento_db.valor_rebobinamento = valor_rebobinamento
-                orcamento_db.descricao_mao_de_obra = descricao_mao_de_obra
-                orcamento_db.valor_mao_de_obra = valor_mao_de_obra
-                orcamento_db.valor_pecas = total_pecas
-                orcamento_db.observacoes = observacoes
-                orcamento_db.valor_total = orcamento_db.calcular_total()
-                session.add(orcamento_db)
-                session.commit()
+            try:
+                if orcamento_id:
+                    orcamento_db = session.get(Orcamento, orcamento_id)
+                    if not orcamento_db:
+                        raise OrcamentoServiceError("Orçamento não encontrado.")
+                    orcamento_db.motor_id = motor.id
+                    orcamento_db.motor_descricao = motor_descricao
+                    orcamento_db.cliente_nome = cliente_nome
+                    orcamento_db.cliente_id = cliente_id
+                    orcamento_db.valor_rebobinamento = valor_rebobinamento
+                    orcamento_db.descricao_mao_de_obra = descricao_mao_de_obra
+                    orcamento_db.valor_mao_de_obra = valor_mao_de_obra
+                    orcamento_db.valor_pecas = total_pecas
+                    orcamento_db.observacoes = observacoes
+                    orcamento_db.valor_total = orcamento_db.calcular_total()
+                    session.add(orcamento_db)
+                    session.commit()
 
-                itens_antigos = session.exec(
-                    select(ItemOrcamento).where(
-                        ItemOrcamento.orcamento_id == orcamento_id
+                    itens_antigos = session.exec(
+                        select(ItemOrcamento).where(
+                            ItemOrcamento.orcamento_id == orcamento_id
+                        )
+                    ).all()
+                    for item in itens_antigos:
+                        session.delete(item)
+                    session.commit()
+                    id_vinculo = orcamento_id
+                else:
+                    novo = Orcamento(
+                        motor_id=motor.id,
+                        motor_descricao=motor_descricao,
+                        cliente_nome=cliente_nome,
+                        cliente_id=cliente_id,
+                        valor_rebobinamento=valor_rebobinamento,
+                        descricao_mao_de_obra=descricao_mao_de_obra,
+                        valor_mao_de_obra=valor_mao_de_obra,
+                        valor_pecas=total_pecas,
+                        observacoes=observacoes,
+                        status=status,
                     )
-                ).all()
-                for item in itens_antigos:
-                    session.delete(item)
-                session.commit()
-                id_vinculo = orcamento_id
-            else:
-                novo = Orcamento(
-                    motor_id=motor.id,
-                    motor_descricao=motor_descricao,
-                    cliente_nome=cliente_nome,
-                    cliente_id=cliente_id,
-                    valor_rebobinamento=valor_rebobinamento,
-                    descricao_mao_de_obra=descricao_mao_de_obra,
-                    valor_mao_de_obra=valor_mao_de_obra,
-                    valor_pecas=total_pecas,
-                    observacoes=observacoes,
-                    status=status,
-                )
-                novo.valor_total = novo.calcular_total()
-                session.add(novo)
-                session.commit()
-                session.refresh(novo)
-                id_vinculo = novo.id
+                    novo.valor_total = novo.calcular_total()
+                    session.add(novo)
+                    session.commit()
+                    session.refresh(novo)
+                    id_vinculo = novo.id
 
-            for item in itens_pecas:
-                session.add(
-                    ItemOrcamento(
-                        orcamento_id=id_vinculo,
-                        descricao=item["nome"],
-                        quantidade=item["qtd"],
-                        preco_unitario=item["preco_uni"],
-                        preco_total=item["total"],
+                for item in itens_pecas:
+                    session.add(
+                        ItemOrcamento(
+                            orcamento_id=id_vinculo,
+                            descricao=item["nome"],
+                            quantidade=item["qtd"],
+                            preco_unitario=item["preco_uni"],
+                            preco_total=item["total"],
+                        )
                     )
-                )
-            session.commit()
-            return id_vinculo
+                session.commit()
+                return id_vinculo
+            except OrcamentoServiceError:
+                session.rollback()
+                raise
+            except Exception as ex:
+                session.rollback()
+                msg = traduzir_integrity_ou_none(ex)
+                if msg:
+                    raise OrcamentoServiceError(msg) from ex
+                raise
 
     @staticmethod
     def mudar_status(orcamento_id: int, novo_status: str) -> None:
