@@ -11,10 +11,11 @@ engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
 
 
 @event.listens_for(engine, "connect")
-def _habilitar_wal(dbapi_connection, connection_record):
-    """Ativa WAL em toda conexão SQLite (mais resiliência a queda de energia)."""
+def _configurar_sqlite(dbapi_connection, connection_record):
+    """WAL + foreign_keys em toda conexão SQLite."""
     cursor = dbapi_connection.cursor()
     cursor.execute("PRAGMA journal_mode=WAL")
+    cursor.execute("PRAGMA foreign_keys=ON")
     cursor.close()
 
 

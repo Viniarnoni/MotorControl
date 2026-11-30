@@ -6,7 +6,7 @@ import tkinter as tk
 from tkinter import filedialog
 from datetime import datetime, date
 from src.models.entities import Motor
-from src.repositories.motor_repo import MotorRepository
+from src.repositories.motor_repo import MotorRepository, MotorRepositoryError
 from src.repositories.cliente_repo import ClienteRepository
 
 class MotorFormModal:
@@ -299,7 +299,15 @@ class MotorFormModal:
             if self.caminho_foto_atual:
                 self.motor_em_edicao.caminho_foto = self.caminho_foto_atual
 
-            MotorRepository.update(self.motor_em_edicao)
+            try:
+                MotorRepository.update(self.motor_em_edicao)
+            except MotorRepositoryError as ex:
+                self.page.snack_bar = ft.SnackBar(
+                    ft.Text(str(ex)), bgcolor=ft.Colors.ORANGE_800
+                )
+                self.page.snack_bar.open = True
+                self.page.update()
+                return
             msg_sucesso, cor_snack = 'Alterações salvas com sucesso!', ft.Colors.ORANGE_800
         else:
             novo = Motor(
@@ -317,7 +325,15 @@ class MotorFormModal:
                 cliente=cliente_nome,
                 cliente_id=cliente_id,
             )
-            MotorRepository.create(novo)
+            try:
+                MotorRepository.create(novo)
+            except MotorRepositoryError as ex:
+                self.page.snack_bar = ft.SnackBar(
+                    ft.Text(str(ex)), bgcolor=ft.Colors.ORANGE_800
+                )
+                self.page.snack_bar.open = True
+                self.page.update()
+                return
             msg_sucesso, cor_snack = 'Motor registrado com sucesso!', ft.Colors.GREEN_700
         
         self.fechar_modal()

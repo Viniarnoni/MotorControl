@@ -1,9 +1,9 @@
 # 14 — Estado Atual, Arquitetura e Reavaliação do MotorControl
 
 **Projeto:** MotorControl  
-**Versão do documento:** 2.3  
+**Versão do documento:** 2.4  
 **Data:** 30 de novembro de 2026  
-**Último commit documentado:** Fase B — `cliente_id`, migração unificada, CPF/CNPJ, OrcamentoService  
+**Último commit documentado:** Validações anti-duplicidade — UNIQUE indexes, IntegrityError PT-BR, reativação soft delete  
 **Repositório:** https://github.com/Viniarnoni/MotorControl  
 **Decisão de produto (fechada):** **orçamento-first** — não implementar OS completa no escopo ativo.
 
@@ -140,10 +140,10 @@ MotorControl/
 
 | Tabela | Campos principais | Observações |
 |--------|-------------------|-------------|
-| **cliente** | id, nome*, telefone, endereco, numero, bairro, cidade, estado, gov_id, status | Soft delete via `status='Inativo'`. Endereço **separado**. CNPJ/CPF opcional com validação + unicidade se preenchido. |
+| **cliente** | id, nome*, telefone, endereco, numero, bairro, cidade, estado, gov_id, status | Soft delete via `status='Inativo'` (UI: listar/reativar). CNPJ/CPF opcional; unicidade app + índice parcial `ux_cliente_gov_id`. |
 | **motor** | id, cliente (str), cliente_id?, tipo, marca, modelo, cv, rpm, tensao, fases, polos, problema_relatado, caminho_foto, data_entrada, is_active | UI usa **Modelo**; `tipo` espelha modelo (legado). `cliente_id` FK; `cliente` = nome denormalizado. |
-| **precoservico** | id, cv, fases, polos, preco_rebobinagem | Matriz de preço de rebobinagem. |
-| **precopeca** | id, nome, preco_unitario | Catálogo de peças. |
+| **precoservico** | id, cv, fases, polos, preco_rebobinagem | Matriz de preço; **UNIQUE** `(cv, fases, polos)`. |
+| **precopeca** | id, nome, preco_unitario | Catálogo; **UNIQUE** case-insensitive em `nome`. |
 | **orcamento** | id, motor_id, motor_descricao, cliente_nome, cliente_id?, data_emissao, valor_rebobinamento, descricao_mao_de_obra, valor_mao_de_obra, valor_pecas, valor_total, observacoes, status | Status via `OrcamentoService`. `cliente_id` + snapshot `cliente_nome`. Total = rebobinação + MO + peças. |
 | **itemorcamento** | id, orcamento_id, descricao, quantidade, preco_unitario, preco_total | Snapshot de peça no orçamento (sem FK para PrecoPeca). |
 | **config** | chave, valor | Criada via sqlite3 em `ConfigRepository` (fora do SQLModel). |
@@ -296,10 +296,11 @@ Gera `dist/MotorControl.exe`, copia `motorcontrol.db` e `assets/logo.png` para a
 ### Média
 
 6. Valores monetários em `float`.
-7. Sem testes automatizados (há `docs/08`, zero `test_*.py` no repo). WAL habilitado na Fase A.
+7. Sem testes automatizados (há `docs/08`, zero `test_*.py` no repo). WAL + `foreign_keys=ON` habilitados.
 8. Stubs documentados como planejado (`login_view`, `config.py`) — sem implementação.
 9. Toast com thread em preços.
 10. Fotos com path absoluto — quebram se a pasta mudar.
+11. ~~Duplicidade em preços / CPF só na app~~ — índices UNIQUE + validação de repositório + `IntegrityError` → PT-BR.
 
 ### Baixa / higiene
 
@@ -326,6 +327,10 @@ Gera `dist/MotorControl.exe`, copia `motorcontrol.db` e `assets/logo.png` para a
 - [x] Unificar migração: só `migration.py`; Alembic aposentado.
 - [x] Validação opcional de CPF/CNPJ + unicidade se preenchido.
 - [x] Extrair serviços de domínio: `OrcamentoService`, regras de status.
+- [x] UNIQUE indexes (`gov_id` parcial, matriz serviço, nome peça) + dedupe na migração.
+- [x] `PRAGMA foreign_keys=ON`; validação de FK/`cliente_id` nos repos/serviço.
+- [x] Soft delete de cliente: mensagem de reativação + UI “Mostrar inativos”.
+- [x] `IntegrityError` mapeado para SnackBar PT-BR (`db_errors.py`).
 
 ### Fase C — Produto (médio/longo)
 
@@ -375,7 +380,7 @@ Manter junto do `.exe`: `motorcontrol.db`, pasta `assets\` (logo), pasta `backup
 |---------|----------------------|
 | `00`–`03`, `02_prd` | Intenção original; **não** use como checklist sem cruzar com este doc |
 | `04_arquitetura` | Idealizado; reality check na §4 deste doc |
-| `05_modelagem` | As-built em PT (v2.1); legado EN só no final |
+| `05_modelagem` | As-built em PT (v2.3); UNIQUE/índices; legado EN só no final |
 | `07` segurança | Conceitos; WAL habilitado; validar backups reais |
 | `08` testes | Plano; implementação de testes ainda ausente |
 | `09` implantação | Complementar com `build_exe.ps1` |
@@ -389,10 +394,10 @@ Manter junto do `.exe`: `motorcontrol.db`, pasta `assets\` (logo), pasta `backup
 
 O MotorControl **está operacional** como sistema **orçamento-first**: **cadastro + precificação + orçamento + PDF + WhatsApp + backup**, adequado ao uso diário de uma oficina pequena/média em Windows offline (com exceção do WhatsApp).
 
-A decisão estratégica está **fechada**: o produto é **orçamento-first**. OS completa, PDFs de entrada/garantia e máquina de estados longa ficam como **futuro condicional**, não como meta ativa. A **Fase B** fechou FK `cliente_id`, migração única, CPF/CNPJ opcional validado e `OrcamentoService`. Um PDF principal permanece o documento operacional.
+A decisão estratégica está **fechada**: o produto é **orçamento-first**. OS completa, PDFs de entrada/garantia e máquina de estados longa ficam como **futuro condicional**, não como meta ativa. A **Fase B** fechou FK `cliente_id`, migração única, CPF/CNPJ opcional validado, `OrcamentoService` e, em seguida, **reforço anti-duplicidade** (UNIQUE + validação de repositório + soft delete com reativação). Um PDF principal permanece o documento operacional.
 
 Próximos ganhos de maior valor: itens restantes da Fase C (Decimal, testes, backup automático) e Fase D se a oficina crescer.
 
 ---
 
-*Documento gerado a partir da inspeção do código em `src/`, commits do repositório GitHub e da pasta `docs/` existente. Atualizado com Fase B (2026-11-30).*
+*Documento gerado a partir da inspeção do código em `src/`, commits do repositório GitHub e da pasta `docs/` existente. Atualizado com validações anti-duplicidade (2026-11-30).*

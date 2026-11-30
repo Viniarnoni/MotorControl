@@ -1,6 +1,8 @@
-﻿from sqlmodel import SQLModel, Field
+﻿from datetime import date
 from typing import Optional
-from datetime import date
+
+from sqlalchemy import UniqueConstraint
+from sqlmodel import Field, SQLModel
 
 # Status válidos do orçamento (domínio orçamento-first)
 STATUS_ORCAMENTO = ("Pendente", "Aprovado", "Reprovado", "Finalizado")
@@ -15,6 +17,7 @@ class Cliente(SQLModel, table=True):
     bairro: Optional[str] = None
     cidade: Optional[str] = None
     estado: Optional[str] = None
+    # Unicidade real (por dígitos) via índice parcial em migration.py
     gov_id: Optional[str] = None  # CNPJ ou CPF (opcional; único se preenchido)
     status: Optional[str] = "Ativo"
 
@@ -42,6 +45,10 @@ class Motor(SQLModel, table=True):
 
 
 class PrecoServico(SQLModel, table=True):
+    __table_args__ = (
+        UniqueConstraint("cv", "fases", "polos", name="ux_precoservico_matriz"),
+    )
+
     id: Optional[int] = Field(default=None, primary_key=True)
     cv: str
     fases: str
@@ -51,6 +58,7 @@ class PrecoServico(SQLModel, table=True):
 
 class PrecoPeca(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
+    # Unicidade case-insensitive via índice em migration.py (lower(trim(nome)))
     nome: str
     preco_unitario: float
 
