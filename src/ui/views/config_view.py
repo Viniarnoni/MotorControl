@@ -43,7 +43,7 @@ class ConfigView(ft.Container):
                         ft.Container(height=15),
                         
                         ft.Row([
-                            ft.ElevatedButton(
+                            ft.Button(
                                 "Salvar Alterações",
                                 icon=ft.Icons.SAVE_ROUNDED,
                                 bgcolor=ft.Colors.BLUE_600,
@@ -66,7 +66,7 @@ class ConfigView(ft.Container):
                             color=ft.Colors.GREY_500,
                         ),
                         ft.Row([
-                            ft.ElevatedButton(
+                            ft.Button(
                                 "Gerar Backup do Sistema",
                                 icon=ft.Icons.SAVE_ALT,
                                 bgcolor=ft.Colors.BLUE_600,
