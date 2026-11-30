@@ -1,5 +1,8 @@
-"""Planejado: serviço de domínio de OS / orçamento (Fases B/C do docs/14).
+"""Legado: stub de OS.
 
-Stub mantido para preservar a estrutura de pastas prevista na arquitetura.
-O fluxo atual é orçamento-first e orquestra regras na UI + repositórios.
+O produto é orçamento-first. Use `src.services.orcamento_service.OrcamentoService`.
 """
+
+from src.services.orcamento_service import OrcamentoService, OrcamentoServiceError
+
+__all__ = ["OrcamentoService", "OrcamentoServiceError"]

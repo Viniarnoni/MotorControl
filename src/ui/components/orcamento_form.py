@@ -1,8 +1,9 @@
 import flet as ft
-from src.core.database import get_session
-from src.models.entities import Motor, Orcamento, ItemOrcamento
+from src.models.entities import Motor, Orcamento
+from src.repositories.motor_repo import MotorRepository
 from src.repositories.preco_peca_repo import PrecoPecaRepository
 from src.repositories.preco_servico_repo import PrecoServicoRepository
+from src.services.orcamento_service import OrcamentoService, OrcamentoServiceError
 
 class OrcamentoForm(ft.Column):
     def __init__(self, page: ft.Page, on_save_success):
@@ -224,9 +225,7 @@ class OrcamentoForm(ft.Column):
         self.pg.update()
 
     def carregar_dados_iniciais(self):
-        with get_session() as session:
-            from sqlmodel import select
-            self.motores_disponiveis = session.exec(select(Motor).where(Motor.is_active == True)).all()
+        self.motores_disponiveis = MotorRepository.get_all_active()
         self.pecas_disponiveis = PrecoPecaRepository.get_all()
         self.atualizar_dropdown_motores()
         self.atualizar_dropdown_pecas()
@@ -375,43 +374,42 @@ class OrcamentoForm(ft.Column):
 
     def carregar_orcamento_para_edicao(self, orcamento_id):
         try:
-            with get_session() as session:
-                from sqlmodel import select
-                orcamento = session.get(Orcamento, orcamento_id)
-                if not orcamento: return
-                
-                self.editando_orcamento_id = orcamento_id
-                
-                motor = next((m for m in self.motores_disponiveis if m.id == orcamento.motor_id), None)
-                if motor:
-                    self.txt_busca_cliente.value = motor.cliente
-                    self.txt_busca_cliente.update()
-                    self.atualizar_dropdown_motores(motor.cliente)
-                    self.drop_motores.value = str(orcamento.motor_id)
+            orcamento = OrcamentoService.obter(orcamento_id)
+            if not orcamento:
+                return
 
-                    self.txt_detalhes_motor.value = self._texto_detalhes_motor(motor)
-                    self.txt_detalhes_motor.color = ft.Colors.WHITE
+            self.editando_orcamento_id = orcamento_id
 
-                self.txt_valor_rebobinamento.value = f"{orcamento.valor_rebobinamento:.2f}"
-                self.txt_desc_mao_de_obra.value = orcamento.descricao_mao_de_obra or ""
-                self.txt_valor_mao_de_obra.value = f"{orcamento.valor_mao_de_obra:.2f}"
+            motor = next((m for m in self.motores_disponiveis if m.id == orcamento.motor_id), None)
+            if motor:
+                self.txt_busca_cliente.value = motor.cliente
+                self.txt_busca_cliente.update()
+                self.atualizar_dropdown_motores(motor.cliente)
+                self.drop_motores.value = str(orcamento.motor_id)
 
-                # Rebobinamento é opcional; switch só liga se o valor salvo for > 0
-                self.switch_rebobinar.value = (orcamento.valor_rebobinamento or 0) > 0.01
-                self.txt_obs.value = orcamento.observacoes or ""
-                
-                itens = session.exec(select(ItemOrcamento).where(ItemOrcamento.orcamento_id == orcamento_id)).all()
-                self.itens_temporarios_pecas.clear()
-                for item in itens:
-                    self.itens_temporarios_pecas.append({
-                        "nome": item.descricao, "qtd": item.quantidade,
-                        "preco_uni": item.preco_unitario, "total": item.preco_total
-                    })
-                
-                self.btn_salvar.text = "Atualizar Orçamento"
-                self.btn_salvar.bgcolor = ft.Colors.BLUE_700
-                self.btn_cancelar_edicao.visible = True
-                self.atualizar_totais_tela()
+                self.txt_detalhes_motor.value = self._texto_detalhes_motor(motor)
+                self.txt_detalhes_motor.color = ft.Colors.WHITE
+
+            self.txt_valor_rebobinamento.value = f"{orcamento.valor_rebobinamento:.2f}"
+            self.txt_desc_mao_de_obra.value = orcamento.descricao_mao_de_obra or ""
+            self.txt_valor_mao_de_obra.value = f"{orcamento.valor_mao_de_obra:.2f}"
+
+            # Rebobinamento é opcional; switch só liga se o valor salvo for > 0
+            self.switch_rebobinar.value = (orcamento.valor_rebobinamento or 0) > 0.01
+            self.txt_obs.value = orcamento.observacoes or ""
+
+            itens = OrcamentoService.obter_itens(orcamento_id)
+            self.itens_temporarios_pecas.clear()
+            for item in itens:
+                self.itens_temporarios_pecas.append({
+                    "nome": item.descricao, "qtd": item.quantidade,
+                    "preco_uni": item.preco_unitario, "total": item.preco_total
+                })
+
+            self.btn_salvar.text = "Atualizar Orçamento"
+            self.btn_salvar.bgcolor = ft.Colors.BLUE_700
+            self.btn_cancelar_edicao.visible = True
+            self.atualizar_totais_tela()
         except Exception as ex:
             self.txt_detalhes_motor.value = f"Erro ao carregar orçamento: {ex}"
             self.txt_detalhes_motor.color = ft.Colors.RED_400
@@ -459,76 +457,30 @@ class OrcamentoForm(ft.Column):
         valor_rebo_final = self.obter_valor_rebobinamento_seguro()
         valor_mo_final = self.obter_valor_mo_seguro()
         desc_mo_final = self.txt_desc_mao_de_obra.value
-        total_pecas = sum(item["total"] for item in self.itens_temporarios_pecas)
 
-        # Rebobinamento não é obrigatório: basta peças e/ou mão de obra (ou rebobinamento).
-        if valor_rebo_final <= 0 and valor_mo_final <= 0 and total_pecas <= 0:
-            self.txt_detalhes_motor.value = (
-                "⚠️ Inclua ao menos peças, mão de obra ou rebobinamento. "
-                "O motor já fica no orçamento/PDF pelo cadastro."
-            )
-            self.txt_detalhes_motor.color = ft.Colors.ORANGE_400
-            self.pg.update()
-            return
-        
         try:
-            with get_session() as session:
-                from sqlmodel import select
-                if self.editando_orcamento_id:
-                    orcamento_db = session.get(Orcamento, self.editando_orcamento_id)
-                    if orcamento_db:
-                        orcamento_db.motor_id = motor.id
-                        orcamento_db.motor_descricao = f"{motor.marca} {motor.modelo or motor.tipo or ''} ({motor.cv}CV)"
-                        orcamento_db.cliente_nome = motor.cliente
-                        
-                        # Aloca os novos campos correspondentes
-                        orcamento_db.valor_rebobinamento = valor_rebo_final
-                        orcamento_db.descricao_mao_de_obra = desc_mo_final
-                        orcamento_db.valor_mao_de_obra = valor_mo_final
-                        
-                        orcamento_db.valor_pecas = total_pecas
-                        orcamento_db.valor_total = orcamento_db.calcular_total()
-                        orcamento_db.observacoes = self.txt_obs.value
-                        session.add(orcamento_db)
-                        session.commit()
-                        
-                        itens_antigos = session.exec(select(ItemOrcamento).where(ItemOrcamento.orcamento_id == self.editando_orcamento_id)).all()
-                        for item in itens_antigos: session.delete(item)
-                        session.commit()
-                    orcamento_id_vinculo = self.editando_orcamento_id
-                else:
-                    novo_orcamento = Orcamento(
-                        motor_id=motor.id, motor_descricao=f"{motor.marca} {motor.modelo or motor.tipo or ''} ({motor.cv}CV)",
-                        cliente_nome=motor.cliente, 
-                        valor_rebobinamento=valor_rebo_final,
-                        descricao_mao_de_obra=desc_mo_final,
-                        valor_mao_de_obra=valor_mo_final,
-                        valor_pecas=total_pecas,
-                        observacoes=self.txt_obs.value, 
-                        status="Pendente"
-                    )
-                    novo_orcamento.valor_total = novo_orcamento.calcular_total()
-                    session.add(novo_orcamento)
-                    session.commit()
-                    session.refresh(novo_orcamento)
-                    orcamento_id_vinculo = novo_orcamento.id
-                
-                for item in self.itens_temporarios_pecas:
-                    item_db = ItemOrcamento(
-                        orcamento_id=orcamento_id_vinculo, descricao=item["nome"], quantidade=item["qtd"],
-                        preco_unitario=item["preco_uni"], preco_total=item["total"]
-                    )
-                    session.add(item_db)
-                session.commit()
-                
+            orcamento_id_vinculo = OrcamentoService.salvar(
+                motor,
+                valor_rebobinamento=valor_rebo_final,
+                valor_mao_de_obra=valor_mo_final,
+                descricao_mao_de_obra=desc_mo_final,
+                itens_pecas=self.itens_temporarios_pecas,
+                observacoes=self.txt_obs.value,
+                orcamento_id=self.editando_orcamento_id,
+            )
+
             self.cancelar_edicao_ativa(None)
             self.txt_detalhes_motor.value = "✅ Orçamento guardado com sucesso!"
             self.txt_detalhes_motor.color = ft.Colors.GREEN_400
             self.pg.update()
-            
+
             if self.on_save_success:
                 self.on_save_success(orcamento_id_vinculo, motor.cliente)
-                
+
+        except OrcamentoServiceError as ex:
+            self.txt_detalhes_motor.value = f"⚠️ {ex}"
+            self.txt_detalhes_motor.color = ft.Colors.ORANGE_400
+            self.pg.update()
         except Exception as ex:
             self.txt_detalhes_motor.value = f"❌ Erro na operação: {str(ex)}"
             self.txt_detalhes_motor.color = ft.Colors.RED_400

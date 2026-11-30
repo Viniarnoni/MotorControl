@@ -1,0 +1,3 @@
+﻿# Pacote de revisões Alembic — vazio de propósito.
+
+# Schema: src/migration.py (única fonte em runtime).

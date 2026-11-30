@@ -1,7 +1,8 @@
 ﻿import flet as ft
 import re
 from src.models.entities import Cliente
-from src.repositories.cliente_repo import ClienteRepository
+from src.repositories.cliente_repo import ClienteRepository, ClienteRepositoryError
+from src.core.validators import formatar_gov_id, validar_gov_id
 
 class ClienteFormModal:
     def __init__(self, page: ft.Page, on_success):
@@ -151,9 +152,16 @@ class ClienteFormModal:
             self.page.snack_bar.open = True
             self.page.update()
             return
-            
+
+        ok, digitos, erro_gov = validar_gov_id(self.txt_gov_id.value)
+        if not ok:
+            self.page.snack_bar = ft.SnackBar(ft.Text(erro_gov), bgcolor=ft.Colors.ORANGE_800)
+            self.page.snack_bar.open = True
+            self.page.update()
+            return
+        gov_id = formatar_gov_id(digitos) if digitos else None
+
         telefone_formatado = self.formatar_telefone(self.txt_telefone.value)
-        gov_id = self._texto_opcional(self.txt_gov_id.value)
         endereco = self._texto_opcional(self.txt_endereco.value)
         numero = self._texto_opcional(self.txt_numero.value)
         bairro = self._texto_opcional(self.txt_bairro.value)
@@ -161,35 +169,41 @@ class ClienteFormModal:
         estado = self._texto_opcional(self.txt_estado.value)
         if estado:
             estado = estado.upper()
-            
-        if self.cliente_em_edicao:
-            self.cliente_em_edicao.nome = self.txt_nome.value
-            self.cliente_em_edicao.gov_id = gov_id
-            self.cliente_em_edicao.telefone = telefone_formatado
-            self.cliente_em_edicao.endereco = endereco
-            self.cliente_em_edicao.numero = numero
-            self.cliente_em_edicao.bairro = bairro
-            self.cliente_em_edicao.cidade = cidade
-            self.cliente_em_edicao.estado = estado
-            ClienteRepository.update(self.cliente_em_edicao)
-            msg, cor = 'Cliente atualizado com sucesso!', ft.Colors.ORANGE_800
-        else:
-            novo_cliente = Cliente(
-                nome=self.txt_nome.value,
-                gov_id=gov_id,
-                telefone=telefone_formatado,
-                endereco=endereco,
-                numero=numero,
-                bairro=bairro,
-                cidade=cidade,
-                estado=estado,
-            )
-            ClienteRepository.create(novo_cliente)
-            msg, cor = 'Cliente cadastrado com sucesso!', ft.Colors.GREEN_700
-        
+
+        try:
+            if self.cliente_em_edicao:
+                self.cliente_em_edicao.nome = self.txt_nome.value
+                self.cliente_em_edicao.gov_id = gov_id
+                self.cliente_em_edicao.telefone = telefone_formatado
+                self.cliente_em_edicao.endereco = endereco
+                self.cliente_em_edicao.numero = numero
+                self.cliente_em_edicao.bairro = bairro
+                self.cliente_em_edicao.cidade = cidade
+                self.cliente_em_edicao.estado = estado
+                ClienteRepository.update(self.cliente_em_edicao)
+                msg, cor = 'Cliente atualizado com sucesso!', ft.Colors.ORANGE_800
+            else:
+                novo_cliente = Cliente(
+                    nome=self.txt_nome.value,
+                    gov_id=gov_id,
+                    telefone=telefone_formatado,
+                    endereco=endereco,
+                    numero=numero,
+                    bairro=bairro,
+                    cidade=cidade,
+                    estado=estado,
+                )
+                ClienteRepository.create(novo_cliente)
+                msg, cor = 'Cliente cadastrado com sucesso!', ft.Colors.GREEN_700
+        except ClienteRepositoryError as ex:
+            self.page.snack_bar = ft.SnackBar(ft.Text(str(ex)), bgcolor=ft.Colors.ORANGE_800)
+            self.page.snack_bar.open = True
+            self.page.update()
+            return
+
         self.fechar_modal()
         self.page.snack_bar = ft.SnackBar(ft.Text(msg), bgcolor=cor)
         self.page.snack_bar.open = True
-        
+
         if self.on_success:
             self.on_success()
