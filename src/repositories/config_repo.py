@@ -8,6 +8,7 @@ class ConfigRepository:
         "empresa_nome": "ELETRORECUPERADORA",
         "empresa_linha_1": "FELIPE BARRERE ARNONI-MEI CNPJ: 35.032.089/0001-52   Tel:(16) 3252-6033/(16) 98131-5311",
         "empresa_linha_2": "Rua: Ennes Reis Rodrigues, 113 - Jardim Bela Vista - CEP: 15905-004 - Taquaritinga-SP",
+        "empresa_assinatura": "Felipe Barrere Arnoni",
     }
 
     @classmethod
@@ -53,4 +54,7 @@ class ConfigRepository:
             "empresa_nome": cls.obter_por_chave("empresa_nome", cls.DEFAULTS["empresa_nome"]),
             "empresa_linha_1": cls.obter_por_chave("empresa_linha_1", cls.DEFAULTS["empresa_linha_1"]),
             "empresa_linha_2": cls.obter_por_chave("empresa_linha_2", cls.DEFAULTS["empresa_linha_2"]),
+            "empresa_assinatura": cls.obter_por_chave(
+                "empresa_assinatura", cls.DEFAULTS["empresa_assinatura"]
+            ),
         }

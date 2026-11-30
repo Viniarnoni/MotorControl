@@ -18,6 +18,11 @@ def get_backups_dir() -> Path:
     return get_app_root() / "backups"
 
 
+def get_orcamentos_dir() -> Path:
+    """Pasta de PDFs emitidos, ao lado do app (dev) ou do .exe (produção)."""
+    return get_app_root() / "orcamentos_emitidos"
+
+
 def get_logo_path() -> Path | None:
     """Logo da empresa para PDF: pasta assets ao lado do app ou embutida no exe."""
     candidatos = [get_app_root() / "assets" / "logo.png"]

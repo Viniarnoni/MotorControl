@@ -14,6 +14,7 @@ class ConfigView(ft.Container):
         self.txt_nome = ft.TextField(label="Nome da Empresa", expand=True)
         self.txt_linha1 = ft.TextField(label="Documentos / CNPJ / Inscrição", expand=True)
         self.txt_linha2 = ft.TextField(label="Endereço / Contato / Telefone", expand=True)
+        self.txt_assinatura = ft.TextField(label="Assinatura no PDF (rodapé)", expand=True)
 
         # Carrega os dados existentes ao iniciar a tela
         self.carregar_dados()
@@ -37,7 +38,8 @@ class ConfigView(ft.Container):
                         ft.Row([self.txt_nome]),
                         ft.Row([self.txt_linha1]),
                         ft.Row([self.txt_linha2]),
-                        
+                        ft.Row([self.txt_assinatura]),
+
                         ft.Container(height=15),
                         
                         ft.Row([
@@ -81,9 +83,19 @@ class ConfigView(ft.Container):
 
     def carregar_dados(self):
         """Busca os dados guardados no banco."""
-        self.txt_nome.value = ConfigRepository.obter_por_chave("empresa_nome", "ELETRORECUPERADORA PADRÃO LTDA")
-        self.txt_linha1.value = ConfigRepository.obter_por_chave("empresa_linha_1", "CNPJ: 00.000.000/0001-00")
-        self.txt_linha2.value = ConfigRepository.obter_por_chave("empresa_linha_2", "Rua das Oficinas, 123 - Tel: (00) 0000-0000")
+        defaults = ConfigRepository.DEFAULTS
+        self.txt_nome.value = ConfigRepository.obter_por_chave(
+            "empresa_nome", defaults["empresa_nome"]
+        )
+        self.txt_linha1.value = ConfigRepository.obter_por_chave(
+            "empresa_linha_1", defaults["empresa_linha_1"]
+        )
+        self.txt_linha2.value = ConfigRepository.obter_por_chave(
+            "empresa_linha_2", defaults["empresa_linha_2"]
+        )
+        self.txt_assinatura.value = ConfigRepository.obter_por_chave(
+            "empresa_assinatura", defaults["empresa_assinatura"]
+        )
 
     def salvar_dados(self, e):
         """Salva as alterações."""
@@ -97,6 +109,7 @@ class ConfigView(ft.Container):
         ConfigRepository.salvar_chave("empresa_nome", self.txt_nome.value)
         ConfigRepository.salvar_chave("empresa_linha_1", self.txt_linha1.value)
         ConfigRepository.salvar_chave("empresa_linha_2", self.txt_linha2.value)
+        ConfigRepository.salvar_chave("empresa_assinatura", self.txt_assinatura.value)
 
         # SnackBar simples de sucesso imune a bugs de versão
         self.pg.snack_bar = ft.SnackBar(ft.Text("✅ Configurações salvas com sucesso!"), bgcolor=ft.Colors.GREEN_700)
