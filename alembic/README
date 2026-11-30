@@ -1,1 +1,7 @@
-Generic single-database configuration.
+# Alembic — APOSENTADO (Fase B)
+
+A evolução de schema em runtime usa **somente** `src/migration.py`
+(chamado por `init_db()` no boot).
+
+Não adicione novas revisions aqui. Os arquivos em `versions/` são histórico
+legado (stubs) e não são executados pela aplicação.

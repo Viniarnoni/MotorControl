@@ -1,10 +1,10 @@
 ﻿# 05 - Modelagem do Banco de Dados (DER)
 
 **Projeto:** MotorControl  
-**Versão:** 2.1  
+**Versão:** 2.2  
 **Data:** 30 de novembro de 2026  
 
-> Fonte da verdade do schema em runtime: `src/models/entities.py` + tabela `config` via `ConfigRepository`.  
+> Fonte da verdade do schema em runtime: `src/models/entities.py` + `src/migration.py` + tabela `config` via `ConfigRepository`.  
 > Visão consolidada: `14_estado_atual_reeavaliacao.md` §5.  
 > A seção **legado** no final é intenção do PRD original (nomes em inglês / OS) e **não** reflete o código atual.
 
@@ -14,11 +14,15 @@
 
 Banco SQLite (`motorcontrol.db`) ao lado do app. Tabelas ativas em português (nomes SQLModel → SQLite em minúsculas).
 
-Relacionamentos reais hoje:
+Migração: **somente** `src/migration.py` no boot (`init_db`). Alembic está aposentado.
 
-- `orcamento.motor_id` → `motor.id` (inteiro; sem FK declarada no ORM).
-- `itemorcamento.orcamento_id` → `orcamento.id`.
-- `motor.cliente` e `orcamento.cliente_nome` guardam o **nome** do cliente (string), não FK para `cliente.id`.
+Relacionamentos:
+
+- `orcamento.motor_id` → `motor.id`
+- `itemorcamento.orcamento_id` → `orcamento.id`
+- `motor.cliente_id` → `cliente.id` (FK opcional; balcão fica `NULL`)
+- `orcamento.cliente_id` → `cliente.id` (FK opcional; preenchida na emissão / backfill)
+- `motor.cliente` e `orcamento.cliente_nome` continuam como **snapshot de nome** (denormalizado) para UI/PDF legado
 
 ---
 
@@ -36,7 +40,7 @@ Relacionamentos reais hoje:
 | bairro | str? | |
 | cidade | str? | |
 | estado | str? | |
-| gov_id | str? | CNPJ ou CPF (opcional, sem unique) |
+| gov_id | str? | CPF/CNPJ opcional; se preenchido: dígitos verificadores + unicidade |
 | status | str? | Soft delete: `Ativo` / `Inativo` |
 
 ### `motor`
@@ -44,7 +48,8 @@ Relacionamentos reais hoje:
 | Campo | Tipo | Observação |
 |-------|------|------------|
 | id | int PK | |
-| cliente | str | Nome do cliente (não FK) |
+| cliente | str | Nome denormalizado (exibição) |
+| cliente_id | int? FK | Vínculo real com `cliente.id`; `NULL` = balcão / sem match |
 | tipo | str | Legado; UI grava espelho do modelo |
 | marca | str | |
 | modelo | str? | Campo principal na UI |
@@ -83,7 +88,8 @@ Relacionamentos reais hoje:
 | id | int PK | |
 | motor_id | int | Referência ao motor |
 | motor_descricao | str | Snapshot textual |
-| cliente_nome | str | Nome (não FK) |
+| cliente_nome | str | Snapshot do nome na emissão |
+| cliente_id | int? FK | Preferencial para PDF/WhatsApp; backfill por nome |
 | data_emissao | date | |
 | valor_rebobinamento | float | |
 | descricao_mao_de_obra | str? | Texto livre |
@@ -115,9 +121,11 @@ Criada via `sqlite3` em `ConfigRepository` (fora do SQLModel).
 
 ---
 
-## 3. Drift e colunas fantasma
+## 3. Migração e colunas legadas
 
-`migration.py` pode criar colunas que a UI atual não usa (ex.: `motor.serial_number`, `motor.cliente_id`, `orcamento.desconto`). Podem existir no arquivo SQLite sem efeito na aplicação. Alembic está presente, mas não é chamado no boot.
+- **Fonte única:** `src/migration.py` (ALTER idempotente + backfill de `cliente_id` por nome).
+- **Alembic:** aposentado; não usar para novas mudanças.
+- Bancos antigos podem ainda ter colunas fantasma criadas por migrações anteriores (`serial_number`, `desconto`, etc.). A UI/ORM atual **não** as usa; não são removidas automaticamente (SQLite).
 
 ---
 

@@ -16,10 +16,20 @@ from src.repositories.config_repo import ConfigRepository
 
 class PDFService:
     @staticmethod
-    def _buscar_cliente_por_nome(session, nome_cliente: str):
-        if not nome_cliente or not nome_cliente.strip():
+    def _buscar_cliente(session, orcamento: Orcamento, motor: Motor | None):
+        """Prefere cliente_id (orçamento → motor); fallback por igualdade de nome."""
+        cliente_id = getattr(orcamento, "cliente_id", None) or (
+            getattr(motor, "cliente_id", None) if motor else None
+        )
+        if cliente_id:
+            cliente = session.get(Cliente, cliente_id)
+            if cliente:
+                return cliente
+
+        nome_cliente = orcamento.cliente_nome or (motor.cliente if motor else None)
+        if not nome_cliente or not str(nome_cliente).strip():
             return None
-        nome_alvo = nome_cliente.strip().lower()
+        nome_alvo = str(nome_cliente).strip().lower()
         for cliente in session.exec(select(Cliente)).all():
             if cliente.nome and cliente.nome.strip().lower() == nome_alvo:
                 return cliente
@@ -54,7 +64,7 @@ class PDFService:
             
             motor = session.get(Motor, orcamento.motor_id)
             itens_pecas = session.exec(select(ItemOrcamento).where(ItemOrcamento.orcamento_id == orcamento_id)).all()
-            cliente = PDFService._buscar_cliente_por_nome(session, orcamento.cliente_nome)
+            cliente = PDFService._buscar_cliente(session, orcamento, motor)
 
             cliente_nome = orcamento.cliente_nome or "Cliente"
             # Extrai dados do cliente enquanto a sessão está aberta
@@ -304,6 +314,7 @@ class PDFService:
         if not telefone or str(telefone).strip() == "":
             try:
                 with get_session() as session:
+                    # Preferência: match por nome (WhatsApp ainda recebe só o nome)
                     nome_alvo = nome_cliente.strip().lower() if nome_cliente else ""
                     for c in session.exec(select(Cliente)).all():
                         nome_db = c.nome.strip().lower() if c.nome else ""

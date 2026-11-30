@@ -73,6 +73,8 @@ class MotorFormModal:
         self.img_preview = ft.Image(src="", width=120, height=120, fit="contain", visible=False, border_radius=8)
         
         self.dropdown_cliente = ft.Dropdown(label='Selecione o Cliente *', border_color=ft.Colors.BLUE_700, options=[])
+        self._clientes_por_chave: dict[str, object] = {}
+        self.CLIENTE_BALCAO_KEY = "balcao"
         
         self.modal = ft.AlertDialog(
             title=ft.Text('Novo motor', weight=ft.FontWeight.BOLD),
@@ -100,10 +102,38 @@ class MotorFormModal:
 
     def carregar_clientes_no_dropdown(self):
         clientes = ClienteRepository.get_all_active()
-        opcoes = [ft.dropdown.Option("Cliente Padrão Balcão")]
+        self._clientes_por_chave = {self.CLIENTE_BALCAO_KEY: None}
+        opcoes = [
+            ft.dropdown.Option(key=self.CLIENTE_BALCAO_KEY, text="Cliente Padrão Balcão")
+        ]
         for c in clientes:
-            opcoes.append(ft.dropdown.Option(c.nome))
+            chave = str(c.id)
+            self._clientes_por_chave[chave] = c
+            opcoes.append(ft.dropdown.Option(key=chave, text=c.nome))
         self.dropdown_cliente.options = opcoes
+
+    def _resolver_cliente_selecionado(self):
+        """Retorna (cliente_id|None, nome_exibicao)."""
+        chave = self.dropdown_cliente.value
+        if not chave or chave == self.CLIENTE_BALCAO_KEY:
+            return None, "Cliente Padrão Balcão"
+        cliente = self._clientes_por_chave.get(chave)
+        if cliente is None:
+            return None, chave
+        return cliente.id, cliente.nome
+
+    def _chave_dropdown_para_motor(self, motor) -> str:
+        if getattr(motor, "cliente_id", None):
+            chave = str(motor.cliente_id)
+            if chave in self._clientes_por_chave:
+                return chave
+        nome = (motor.cliente or "").strip()
+        for chave, cliente in self._clientes_por_chave.items():
+            if cliente is not None and (cliente.nome or "").strip() == nome:
+                return chave
+        if nome == "Cliente Padrão Balcão" or not nome:
+            return self.CLIENTE_BALCAO_KEY
+        return self.CLIENTE_BALCAO_KEY
 
     def abrir_calendario(self, e):
         if self.date_picker not in self.page.overlay:
@@ -149,7 +179,7 @@ class MotorFormModal:
         self.dropdown_tensao.value = None
         self.dropdown_fases.value = "Monofásico/Bifásico"
         self.dropdown_polos.value = "2 Polos"
-        self.dropdown_cliente.value = "Cliente Padrão Balcão"
+        self.dropdown_cliente.value = self.CLIENTE_BALCAO_KEY
         self.caminho_foto_atual = None
         self.texto_foto.value = "Nenhuma foto selecionada"
         self.texto_foto.color = ft.Colors.GREY_400
@@ -196,9 +226,8 @@ class MotorFormModal:
         self.dropdown_fases.value = motor.fases if motor.fases else "Monofásico/Bifásico"
         self.dropdown_polos.value = motor.polos if motor.polos else "2 Polos"
         
-        if hasattr(motor, 'cliente'):
-            self.dropdown_cliente.value = motor.cliente if motor.cliente in [o.key for o in self.dropdown_cliente.options] else "Cliente Padrão Balcão"
-        
+        self.dropdown_cliente.value = self._chave_dropdown_para_motor(motor)
+
         self.txt_problema.value = motor.problema_relatado
         
         if motor.data_entrada:
@@ -251,7 +280,7 @@ class MotorFormModal:
             self.page.update()
             return
 
-        cliente_selecionado = self.dropdown_cliente.value
+        cliente_id, cliente_nome = self._resolver_cliente_selecionado()
 
         if self.motor_em_edicao:
             # Mantém tipo sincronizado com modelo (coluna ainda usada no banco)
@@ -265,31 +294,29 @@ class MotorFormModal:
             self.motor_em_edicao.polos = self.dropdown_polos.value
             self.motor_em_edicao.problema_relatado = self.txt_problema.value
             self.motor_em_edicao.data_entrada = data_objeto
-            if hasattr(self.motor_em_edicao, 'cliente'):
-                self.motor_em_edicao.cliente = cliente_selecionado
+            self.motor_em_edicao.cliente = cliente_nome
+            self.motor_em_edicao.cliente_id = cliente_id
             if self.caminho_foto_atual:
                 self.motor_em_edicao.caminho_foto = self.caminho_foto_atual
-            
+
             MotorRepository.update(self.motor_em_edicao)
             msg_sucesso, cor_snack = 'Alterações salvas com sucesso!', ft.Colors.ORANGE_800
         else:
-            kwargs = {
-                "tipo": modelo_final,
-                "marca": self.txt_marca.value,
-                "modelo": modelo_final,
-                "cv": cv_final,
-                "rpm": self.txt_rpm.value,
-                "tensao": tensao_final,
-                "fases": self.dropdown_fases.value,
-                "polos": self.dropdown_polos.value,
-                "problema_relatado": self.txt_problema.value,
-                "caminho_foto": self.caminho_foto_atual,
-                "data_entrada": data_objeto,
-            }
-            if cliente_selecionado:
-                kwargs["cliente"] = cliente_selecionado
-                
-            novo = Motor(**kwargs)
+            novo = Motor(
+                tipo=modelo_final,
+                marca=self.txt_marca.value,
+                modelo=modelo_final,
+                cv=cv_final,
+                rpm=self.txt_rpm.value,
+                tensao=tensao_final,
+                fases=self.dropdown_fases.value,
+                polos=self.dropdown_polos.value,
+                problema_relatado=self.txt_problema.value,
+                caminho_foto=self.caminho_foto_atual,
+                data_entrada=data_objeto,
+                cliente=cliente_nome,
+                cliente_id=cliente_id,
+            )
             MotorRepository.create(novo)
             msg_sucesso, cor_snack = 'Motor registrado com sucesso!', ft.Colors.GREEN_700
         

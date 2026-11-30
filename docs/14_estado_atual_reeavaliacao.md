@@ -1,9 +1,9 @@
 # 14 — Estado Atual, Arquitetura e Reavaliação do MotorControl
 
 **Projeto:** MotorControl  
-**Versão do documento:** 2.2  
+**Versão do documento:** 2.3  
 **Data:** 30 de novembro de 2026  
-**Último commit documentado:** Orçamento com motor sem rebobinamento + decisão orçamento-first  
+**Último commit documentado:** Fase B — `cliente_id`, migração unificada, CPF/CNPJ, OrcamentoService  
 **Repositório:** https://github.com/Viniarnoni/MotorControl  
 **Decisão de produto (fechada):** **orçamento-first** — não implementar OS completa no escopo ativo.
 
@@ -28,8 +28,8 @@ O núcleo do produto é o fluxo **cliente → motor → orçamento → PDF**.
 
 ### O que o usuário faz no dia a dia
 
-1. Cadastra **clientes** (nome obrigatório; CNPJ/CPF, telefone e endereço opcionais e separados).
-2. Cadastra **motores** vinculados ao cliente por **nome** (não por FK), com modelo, potência, tensão, fases, polos, foto opcional.
+1. Cadastra **clientes** (nome obrigatório; CNPJ/CPF opcional com validação + unicidade se preenchido; telefone e endereço opcionais e separados).
+2. Cadastra **motores** vinculados ao cliente por **`cliente_id`** (FK) + nome denormalizado, com modelo, potência, tensão, fases, polos, foto opcional.
 3. Mantém **tabela de preços** (matriz CV × fases × polos para rebobinagem + catálogo de peças).
 4. Monta **orçamentos** com motor cadastrado + peças e/ou mão de obra; **rebobinamento é opcional** (ex.: só troca de rolamentos).
 5. Emite **PDF** (sempre com bloco de dados do motor), opcionalmente abre **WhatsApp**, acompanha status e histórico/rastreabilidade.
@@ -41,7 +41,7 @@ O núcleo do produto é o fluxo **cliente → motor → orçamento → PDF**.
 - Login / níveis de permissão.
 - PDFs de comprovante de entrada e termo de garantia (**futuro condicional**).
 - Número de série como chave do prontuário.
-- Validação obrigatória/única de CPF/CNPJ.
+- Validação **obrigatória** de CPF/CNPJ (permanece opcional; se preenchido, valida dígitos e unicidade).
 - Backup automático ao fechar.
 
 ---
@@ -55,8 +55,8 @@ O núcleo do produto é o fluxo **cliente → motor → orçamento → PDF**.
 | ORM / DB | SQLModel + SQLite | `sqlmodel==0.0.19` — arquivo `motorcontrol.db` |
 | PDF | ReportLab | `reportlab==4.2.2` |
 | Empacotamento | Flet pack → PyInstaller | Script `build_exe.ps1` |
-| Migração runtime | `src/migration.py` | `ALTER` idempotente no boot |
-| Migração formal | Alembic | Presente, **não** chamado no boot; revision stub vazia |
+| Migração runtime | `src/migration.py` | **Única** fonte: `ALTER` idempotente + backfill `cliente_id` no boot |
+| Migração formal | Alembic | **Aposentado** (Fase B); pasta/ini só histórico |
 | Integração externa | WhatsApp Web (`wa.me`) | Única dependência de rede nas features core |
 
 Dependências oficiais em `requirements.txt` (somente as três libs acima). Alembic/PyInstaller existem no ambiente, mas não estão listados lá.
@@ -76,20 +76,21 @@ Três camadas: UI → Domínio/Service → Repository/Data.
 │  UI (Flet) — views + components                     │
 │  Contém também regras, SQL pontual e orquestração   │
 ├─────────────────────────────────────────────────────┤
-│  Services (parcial)                                 │
-│  pdf_service.py  |  order_service.py (planejado)    │
+│  Services                                           │
+│  pdf_service.py  |  orcamento_service.py            │
 ├─────────────────────────────────────────────────────┤
 │  Repositories (CRUD / consultas)                    │
 │  cliente, motor, orcamento, preços, config          │
 ├─────────────────────────────────────────────────────┤
 │  Models (SQLModel) — entities.py                    │
 ├─────────────────────────────────────────────────────┤
-│  Core — database.py, paths.py, migration.py         │
+│  Core — database.py, paths.py, migration.py,        │
+│         validators.py                               │
 │  SQLite motorcontrol.db                             │
 └─────────────────────────────────────────────────────┘
 ```
 
-**Padrão dominante:** UI chama Repository (e às vezes `get_session()` direto). A camada de **serviço de domínio** quase não existe (`order_service.py` vazio). Regras de status, montagem de orçamento e exclusões vivem em grande parte na UI.
+**Padrão (Fase B):** UI ainda orquestra formulários, mas **criar/atualizar/excluir/status** de orçamento passam por `OrcamentoService`. Cadastro de cliente valida CPF/CNPJ no repositório. Motor/orçamento gravam `cliente_id` (+ nome snapshot).
 
 ### 4.3. Estrutura de pastas
 
@@ -98,7 +99,7 @@ MotorControl/
 ├── main.py                 # Entry do .exe / pack
 ├── build_exe.ps1           # Empacota Flet + copia db/logo
 ├── requirements.txt
-├── alembic.ini / alembic/  # Paralelo; pouco usado em runtime
+├── alembic.ini / alembic/  # Aposentado (Fase B); histórico
 ├── assets/logo.png         # Logo do PDF
 ├── docs/                   # Documentação (00–14)
 ├── backups/                # Backups manuais
@@ -106,16 +107,18 @@ MotorControl/
 ├── dist/MotorControl.exe   # Build (gitignore)
 └── src/
     ├── main.py             # Shell Flet + NavigationRail
-    ├── migration.py        # ALTER TABLE no boot
+    ├── migration.py        # ÚNICA migração runtime (Fase B)
     ├── core/
     │   ├── database.py     # engine + init_db + get_session
     │   ├── paths.py        # raiz, db, backups, orcamentos, logo
+    │   ├── validators.py   # CPF/CNPJ opcional
     │   └── config.py       # planejado (docstring)
     ├── models/entities.py
     ├── repositories/
     ├── services/
     │   ├── pdf_service.py
-    │   └── order_service.py  # planejado (docstring)
+    │   ├── orcamento_service.py
+    │   └── order_service.py  # reexport → OrcamentoService
     └── ui/
         ├── views/   (dashboard, motor, cliente, preços, orçamento, config, login planejado)
         └── components/ (forms, cards, lista orçamento)
@@ -137,11 +140,11 @@ MotorControl/
 
 | Tabela | Campos principais | Observações |
 |--------|-------------------|-------------|
-| **cliente** | id, nome*, telefone, endereco, numero, bairro, cidade, estado, gov_id, status | Soft delete via `status='Inativo'`. Endereço **separado** (rua/nº/bairro/cidade/estado). CNPJ/CPF opcional. |
-| **motor** | id, cliente (str), tipo, marca, modelo, cv, rpm, tensao, fases, polos, problema_relatado, caminho_foto, data_entrada, is_active | UI usa **Modelo** como campo principal; `tipo` é espelho do modelo na gravação (legado). Cliente é **nome**, não FK. |
+| **cliente** | id, nome*, telefone, endereco, numero, bairro, cidade, estado, gov_id, status | Soft delete via `status='Inativo'`. Endereço **separado**. CNPJ/CPF opcional com validação + unicidade se preenchido. |
+| **motor** | id, cliente (str), cliente_id?, tipo, marca, modelo, cv, rpm, tensao, fases, polos, problema_relatado, caminho_foto, data_entrada, is_active | UI usa **Modelo**; `tipo` espelha modelo (legado). `cliente_id` FK; `cliente` = nome denormalizado. |
 | **precoservico** | id, cv, fases, polos, preco_rebobinagem | Matriz de preço de rebobinagem. |
 | **precopeca** | id, nome, preco_unitario | Catálogo de peças. |
-| **orcamento** | id, motor_id, motor_descricao, cliente_nome, data_emissao, valor_rebobinamento, descricao_mao_de_obra, valor_mao_de_obra, valor_pecas, valor_total, observacoes, status | Status: Pendente / Aprovado / Reprovado / Finalizado. Total = rebobinação + MO + peças. |
+| **orcamento** | id, motor_id, motor_descricao, cliente_nome, cliente_id?, data_emissao, valor_rebobinamento, descricao_mao_de_obra, valor_mao_de_obra, valor_pecas, valor_total, observacoes, status | Status via `OrcamentoService`. `cliente_id` + snapshot `cliente_nome`. Total = rebobinação + MO + peças. |
 | **itemorcamento** | id, orcamento_id, descricao, quantidade, preco_unitario, preco_total | Snapshot de peça no orçamento (sem FK para PrecoPeca). |
 | **config** | chave, valor | Criada via sqlite3 em `ConfigRepository` (fora do SQLModel). |
 
@@ -149,7 +152,7 @@ MotorControl/
 
 ### 5.2. Drift de schema
 
-`migration.py` tenta criar colunas que **não** estão no modelo UI atual (ex.: `motor.serial_number`, `motor.cliente_id`, `orcamento.desconto`, campos de teste). Podem existir no SQLite “fantasma”, sem uso na aplicação. Alembic tem revision de rebobinamento com corpo `pass` (sem DDL).
+Bancos antigos podem ainda conter colunas fantasma de migrações pré-Fase B (`serial_number`, `desconto`, testes, etc.). A migração atual **não** as recria nem as remove. Alembic está aposentado.
 
 ---
 
@@ -167,7 +170,7 @@ MotorControl/
 - Form modal: nome*, CNPJ/CPF opcional, telefone (só números, formata BR), endereço em campos separados (todos opcionais).
 - Soft delete → `status = Inativo`.
 - Card exibe documento, telefone e endereço montado.
-- **Sem** validação de unicidade de CPF/CNPJ.
+- CPF/CNPJ opcional: dígitos verificadores + unicidade se preenchido (`validators` + `ClienteRepository`).
 
 ### 6.3. Motores
 
@@ -195,7 +198,7 @@ MotorControl/
 ### 6.6. PDF (`PDFService`)
 
 - Cabeçalho: logo centralizada + dados da empresa (Config) centralizados.
-- Dados do cliente: busca por **igualdade de nome** com tabela cliente; preenche CNPJ/CPF, endereço, nº, bairro, cidade, estado, tel se existirem.
+- Dados do cliente: preferência por **`cliente_id`** (orçamento → motor); fallback por igualdade de nome; preenche CNPJ/CPF, endereço, nº, bairro, cidade, estado, tel se existirem.
 - **Bloco “Dados do motor”** sempre presente (marca, modelo, potência, tensão, fases, polos, RPM), mesmo sem rebobinamento.
 - Itens: rebobinamento (só se valor > 0) + peças + mão de obra.
 - Nome do arquivo: `Orcamento_{Cliente}_{dd-mm-yyyy}.pdf` (com sufixo do id se já existir).
@@ -225,8 +228,8 @@ Gera `dist/MotorControl.exe`, copia `motorcontrol.db` e `assets/logo.png` para a
 | Soft delete | Clientes e motores | **Sim** (cliente por status; motor por is_active). Orçamento é hard delete. |
 | Precificação + desconto 15% | Total = serviços + peças − desconto | Total = rebobinação + MO + peças. **Sem desconto** na UI. |
 | Ficha de rebobinamento (fio/espiras) | Obrigatória se bobinagem | **Não implementada.** |
-| Cliente ↔ Motor | FK cliente_id | **Nome em string** (`Motor.cliente`). |
-| Unicidade CPF/CNPJ | Obrigatório + único | Opcional, **sem** unique check. |
+| Cliente ↔ Motor | FK cliente_id | **`cliente_id` + nome denormalizado** (Fase B). |
+| Unicidade CPF/CNPJ | Obrigatório + único | Opcional; se preenchido: validação + unicidade. |
 
 ---
 
@@ -247,7 +250,7 @@ Gera `dist/MotorControl.exe`, copia `motorcontrol.db` e `assets/logo.png` para a
 
 ### 8.2. Decisões práticas das últimas iterações
 
-1. **Cliente no PDF sem FK:** resolve por match de nome (mesmo padrão do WhatsApp).
+1. **Cliente no PDF:** preferência por `cliente_id`; fallback por match de nome (WhatsApp ainda resolve telefone por nome).
 2. **Endereço em campos separados** para bater com o layout do PDF (rua / nº / bairro / cidade / estado).
 3. **Tipo de motor legado:** coluna `tipo` permanece no banco; UI grava modelo nela também para não quebrar registros antigos.
 4. **Potência:** aceita vírgula na digitação e normaliza para ponto no banco (compatível com tabela de preços).
@@ -271,12 +274,12 @@ Gera `dist/MotorControl.exe`, copia `motorcontrol.db` e `assets/logo.png` para a
 | OS com estados | Substituída por Orçamento simplificado | **Decisão fechada: orçamento-first.** OS completa = futuro condicional |
 | 3 tipos de PDF | Só orçamento | Escopo de documentos incompleto |
 | CPF/CNPJ obrigatório/único | Opcional | Compliance / cadastro fiscal |
-| Motor com série + FK cliente | String + sem série na UI | Prontuário frágil; renomear cliente quebra vínculo visual |
+| Motor com série + FK cliente | FK `cliente_id` (Fase B); série ainda fora da UI | Prontuário por série = Fase D |
 | Offline 100% | WhatsApp usa rede | Atualizar RNF01 ou isolar feature |
 | WAL SQLite | Habilitado (`PRAGMA journal_mode=WAL`) | — |
 | Decimal para dinheiro | float | Risco de arredondamento |
-| Camada de domínio | Quase vazia | Testabilidade e manutenção |
-| Docs 05/13 | Alinhados ao as-built (Fase A) | Manter sincronizados com o código |
+| Camada de domínio | `OrcamentoService` (Fase B); UI ainda monta formulários | Continuar extraindo regras |
+| Docs 05/13/14 | Alinhados (Fases A/B) | Manter sincronizados com o código |
 
 ---
 
@@ -284,17 +287,17 @@ Gera `dist/MotorControl.exe`, copia `motorcontrol.db` e `assets/logo.png` para a
 
 ### Alta
 
-1. **Cliente sem FK** em Motor/Orçamento — matching por nome no PDF/WhatsApp.
-2. **SQL e regras na UI** — `orcamento_form` / `orcamento_lista` bypassam repositório.
+1. ~~**Cliente sem FK**~~ — `cliente_id` em Motor/Orçamento (Fase B); fallback por nome permanece.
+2. ~~**SQL e regras na UI (orçamento)**~~ — create/update/delete/status em `OrcamentoService` (Fase B). Formulários ainda na UI.
 3. ~~**PDF path relativo**~~ — resolvido na Fase A (`get_orcamentos_dir()`).
-4. **Dualidade migration.py × Alembic × entities** — drift de schema.
+4. ~~**Dualidade migration.py × Alembic**~~ — só `migration.py` (Fase B).
 5. ~~**Assinatura hardcoded**~~ — resolvido na Fase A (`empresa_assinatura` em Config). Defaults de empresa ainda existem como fallback em `ConfigRepository.DEFAULTS`.
 
 ### Média
 
 6. Valores monetários em `float`.
 7. Sem testes automatizados (há `docs/08`, zero `test_*.py` no repo). WAL habilitado na Fase A.
-8. Stubs documentados como planejado (`login_view`, `order_service`, `config.py`) — sem implementação.
+8. Stubs documentados como planejado (`login_view`, `config.py`) — sem implementação.
 9. Toast com thread em preços.
 10. Fotos com path absoluto — quebram se a pasta mudar.
 
@@ -302,7 +305,7 @@ Gera `dist/MotorControl.exe`, copia `motorcontrol.db` e `assets/logo.png` para a
 
 11. Textos residuais PT-PT em alguns diálogos.
 12. `contar_por_status` pouco usado vs funil.
-13. Colunas fantasma no SQLite nunca usadas pela UI.
+13. Colunas fantasma legadas em SQLite antigos (não removidas).
 
 ---
 
@@ -319,10 +322,10 @@ Gera `dist/MotorControl.exe`, copia `motorcontrol.db` e `assets/logo.png` para a
 
 ### Fase B — Integridade de dados (médio prazo)
 
-- [ ] Introduzir `cliente_id` em Motor (e opcionalmente em Orçamento), com migração de dados por nome.
-- [ ] Unificar migração (só Alembic **ou** só migration.py; eliminar o outro).
-- [ ] Validação opcional de CPF/CNPJ + unicidade se preenchido.
-- [ ] Extrair serviços de domínio: `OrcamentoService`, regras de status.
+- [x] Introduzir `cliente_id` em Motor e Orçamento, com migração/backfill por nome.
+- [x] Unificar migração: só `migration.py`; Alembic aposentado.
+- [x] Validação opcional de CPF/CNPJ + unicidade se preenchido.
+- [x] Extrair serviços de domínio: `OrcamentoService`, regras de status.
 
 ### Fase C — Produto (médio/longo)
 
@@ -386,10 +389,10 @@ Manter junto do `.exe`: `motorcontrol.db`, pasta `assets\` (logo), pasta `backup
 
 O MotorControl **está operacional** como sistema **orçamento-first**: **cadastro + precificação + orçamento + PDF + WhatsApp + backup**, adequado ao uso diário de uma oficina pequena/média em Windows offline (com exceção do WhatsApp).
 
-A decisão estratégica está **fechada**: o produto é **orçamento-first**. OS completa, PDFs de entrada/garantia e máquina de estados longa ficam como **futuro condicional**, não como meta ativa. O domínio permanece simplificado (cliente por nome, status livre no orçamento, um PDF principal). A arquitetura em camadas está **iniciada**, mas a UI ainda concentra regra e persistência.
+A decisão estratégica está **fechada**: o produto é **orçamento-first**. OS completa, PDFs de entrada/garantia e máquina de estados longa ficam como **futuro condicional**, não como meta ativa. A **Fase B** fechou FK `cliente_id`, migração única, CPF/CNPJ opcional validado e `OrcamentoService`. Um PDF principal permanece o documento operacional.
 
-Próximos ganhos de maior valor: **Fase B** (FK `cliente_id`, unificar migração, extrair serviços) e higiene técnica (Decimal, testes).
+Próximos ganhos de maior valor: itens restantes da Fase C (Decimal, testes, backup automático) e Fase D se a oficina crescer.
 
 ---
 
-*Documento gerado a partir da inspeção do código em `src/`, commits do repositório GitHub e da pasta `docs/` existente. Atualizado com a decisão orçamento-first (2026-11-30).*
+*Documento gerado a partir da inspeção do código em `src/`, commits do repositório GitHub e da pasta `docs/` existente. Atualizado com Fase B (2026-11-30).*
