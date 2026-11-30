@@ -13,6 +13,11 @@ if (-not (Test-Path $fletExe)) {
     throw "Flet não encontrado em .venv\Scripts\flet.exe"
 }
 
+$pyInstaller = Join-Path $projectRoot ".venv\Lib\site-packages\PyInstaller"
+if (-not (Test-Path $pyInstaller)) {
+    throw "PyInstaller não encontrado no venv. Rode: .\.venv\Scripts\pip install -r requirements.txt"
+}
+
 $packArgs = @(
     "pack"
     "main.py"

@@ -59,7 +59,7 @@ O núcleo do produto é o fluxo **cliente → motor → orçamento → PDF**.
 | Migração formal | Alembic | **Aposentado** (Fase B); pasta/ini só histórico |
 | Integração externa | WhatsApp Web (`wa.me`) | Única dependência de rede nas features core |
 
-Dependências oficiais em `requirements.txt` (somente as três libs acima). Alembic/PyInstaller existem no ambiente, mas não estão listados lá.
+Dependências oficiais em `requirements.txt` (runtime + `pytest` + `pyinstaller` para `build_exe.ps1`). Alembic permanece só como histórico no ambiente.
 
 ---
 
