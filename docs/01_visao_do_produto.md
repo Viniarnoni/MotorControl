@@ -1,8 +1,9 @@
 ﻿# 01 - Visão do Produto
 
 **Projeto:** MotorControl  
-**Versão:** 1.0  
-**Data:** 01 de Julho de 2026  
+**Versão:** 1.1  
+**Data:** 30 de novembro de 2026  
+**(v1.0 original: 01 de julho de 2026)**
 
 ## 1. Objetivo
 O objetivo deste documento é definir o direcionamento estratégico, a proposta de valor e o posicionamento de mercado do MotorControl. Ele alinha a visão técnica com os objetivos de negócio, garantindo que o software resolva problemas reais dos usuários finais de forma eficiente.
@@ -10,12 +11,14 @@ O objetivo deste documento é definir o direcionamento estratégico, a proposta 
 ## 2. Escopo
 Este documento detalha o perfil dos usuários (personas), os problemas que o produto resolve, a declaração de posicionamento do produto e os principais recursos de alto nível (recursos macro), sem entrar em especificações técnicas de código.
 
+> **Decisão de produto (2026-11-30):** o MotorControl é **orçamento-first**. O fluxo oficial é cliente → motor → orçamento → PDF. Ordem de Serviço completa fica **fora do escopo ativo** (futuro condicional). Fonte operacional: `14_estado_atual_reeavaliacao.md`.
+
 ---
 
 ## 3. Conteúdo Principal
 
 ### 3.1. Declaração de Posicionamento do Produto
-Para pequenas oficinas de manutenção de motores elétricos, que sofrem com a desorganização de ordens de serviço em papel e perda de histórico de manutenções, o **MotorControl** é um software de gestão desktop que centraliza todo o ciclo de vida do motor (da entrada à entrega). Ao contrário de planilhas complexas ou sistemas ERP genéricos e caros baseados na nuvem, nosso produto oferece uma interface simples, funcionamento 100% offline e campos específicos para o ecossistema de motores elétricos.
+Para pequenas oficinas de manutenção de motores elétricos, que sofrem com a desorganização de orçamentos em papel e perda de histórico de manutenções, o **MotorControl** é um software desktop **orçamento-first** que centraliza cadastro de clientes/motores, precificação e emissão de orçamento em PDF. Ao contrário de planilhas complexas ou sistemas ERP genéricos e caros baseados na nuvem, nosso produto oferece uma interface simples, funcionamento offline nas funções core e campos específicos para o ecossistema de motores elétricos.
 
 ### 3.2. Personas (Usuários-Alvo)
 
@@ -33,15 +36,20 @@ Para pequenas oficinas de manutenção de motores elétricos, que sofrem com a d
 
 | Problema do Cliente | Solução do MotorControl | Princípio Aplicado |
 | :--- | :--- | :--- |
-| Perda de Ordens de Serviço físicas ou rasuras por graxa. | Centralização digital de todas as OS com busca rápida por cliente ou placa do motor. | **KISS** (Fácil substituição do papel). |
-| Esquecimento de dados de fechamento e rebobinamento (fios, espiras). | Banco de dados estruturado que armazena os dados técnicos de cada motor atendido. | **DRY** (Não repetir a coleta de dados de um motor recorrente). |
-| Falta de clareza no status do motor para o cliente que liga cobrando. | Painel visual rápido indicando se o motor está "Em Orçamento", "Em Manutenção" ou "Pronto". | Alta Coesão (Interface focada no fluxo real da oficina). |
+| Perda de orçamentos em papel ou rasuras por graxa. | Centralização digital de orçamentos com busca por cliente/motor e PDF. | **KISS** (Fácil substituição do papel). |
+| Esquecimento de dados da placa do motor no orçamento (mesmo sem rebobinar). | Cadastro do motor e bloco de dados no PDF, independente de rebobinamento. | **DRY** (Não repetir a coleta de dados). |
+| Falta de clareza no status do serviço para o cliente que liga cobrando. | Status do orçamento (Pendente, Aprovado, Reprovado, Finalizado) + dashboard. | Alta Coesão (Interface focada no fluxo real da oficina). |
 
-### 3.4. Recursos Macro (Épicos)
-* **EP01 - Gestão de Cadastros:** Clientes, Motores e Fornecedores.
-* **EP02 - Fluxo de Ordens de Serviço (OS):** Criação, alteração de status, inserção de laudos técnicos e precificação.
-* **EP03 - Histórico do Motor (Prontuário):** Linha do tempo de todas as vezes que um motor específico deu entrada na oficina.
-* **EP04 - Relatórios e Fechamento:** Geração de termos de entrega e resumo de OS finalizadas para acerto com o cliente.
+### 3.4. Recursos Macro (Épicos) — escopo ativo
+* **EP01 - Gestão de Cadastros:** Clientes e Motores (fornecedores fora do escopo ativo).
+* **EP02 - Orçamentos:** Montagem (peças, mão de obra, rebobinamento **opcional**), status e PDF.
+* **EP03 - Histórico do Motor:** Rastreabilidade de orçamentos por motor.
+* **EP04 - Configuração e Backup:** Cabeçalho/assinatura da empresa + backup manual do SQLite.
+
+### 3.5. Fora do escopo ativo (futuro condicional)
+* Ordem de Serviço completa com máquina de estados longa.
+* PDFs de comprovante de entrada e termo de garantia.
+* Login / permissões; número de série como chave de prontuário.
 
 ---
 

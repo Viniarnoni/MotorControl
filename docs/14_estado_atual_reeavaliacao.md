@@ -1,10 +1,11 @@
 # 14 — Estado Atual, Arquitetura e Reavaliação do MotorControl
 
 **Projeto:** MotorControl  
-**Versão do documento:** 2.1  
+**Versão do documento:** 2.2  
 **Data:** 30 de novembro de 2026  
-**Último commit documentado:** Fase A — estabilizar (PDF path, WAL, assinatura Config, stubs, docs 05/13)  
+**Último commit documentado:** Orçamento com motor sem rebobinamento + decisão orçamento-first  
 **Repositório:** https://github.com/Viniarnoni/MotorControl  
+**Decisão de produto (fechada):** **orçamento-first** — não implementar OS completa no escopo ativo.
 
 ---
 
@@ -20,20 +21,25 @@ Documentação legada em `docs/00`–`13` descreve a visão inicial (jul/2026). 
 
 O **MotorControl** é um aplicativo **desktop Windows offline** para oficina de rebobinamento/recuperação de motores elétricos (marca operacional: **ELETRORECUPERADORA**).
 
+### Decisão de produto (oficial)
+
+O núcleo do produto é o fluxo **cliente → motor → orçamento → PDF**.  
+**Ordem de Serviço completa** (máquina de estados longa, laudos obrigatórios, múltiplos PDFs de entrada/garantia) fica **fora do escopo ativo** — apenas futuro condicional, se a oficina pedir.
+
 ### O que o usuário faz no dia a dia
 
 1. Cadastra **clientes** (nome obrigatório; CNPJ/CPF, telefone e endereço opcionais e separados).
 2. Cadastra **motores** vinculados ao cliente por **nome** (não por FK), com modelo, potência, tensão, fases, polos, foto opcional.
 3. Mantém **tabela de preços** (matriz CV × fases × polos para rebobinagem + catálogo de peças).
-4. Monta **orçamentos** (rebobinamento da tabela + peças + mão de obra livre).
-5. Emite **PDF**, opcionalmente abre **WhatsApp**, acompanha status e histórico/rastreabilidade.
+4. Monta **orçamentos** com motor cadastrado + peças e/ou mão de obra; **rebobinamento é opcional** (ex.: só troca de rolamentos).
+5. Emite **PDF** (sempre com bloco de dados do motor), opcionalmente abre **WhatsApp**, acompanha status e histórico/rastreabilidade.
 6. Configura cabeçalho da empresa e gera **backup manual** do SQLite.
 
-### O que NÃO existe (embora o PRD original cite)
+### O que NÃO existe (e permanece fora do escopo ativo)
 
-- Entidade formal de **Ordem de Serviço** com máquina de estados completa.
+- Entidade formal de **Ordem de Serviço** com máquina de estados completa (**futuro condicional**).
 - Login / níveis de permissão.
-- PDFs de comprovante de entrada e termo de garantia.
+- PDFs de comprovante de entrada e termo de garantia (**futuro condicional**).
 - Número de série como chave do prontuário.
 - Validação obrigatória/única de CPF/CNPJ.
 - Backup automático ao fechar.
@@ -178,8 +184,9 @@ MotorControl/
 
 ### 6.5. Orçamentos
 
-- Busca de cliente filtra motores; seleção do motor preenche detalhes.
-- Switch “Buscar Preço Tabela” puxa rebobinagem da matriz.
+- Busca de cliente filtra motores; seleção do motor preenche detalhes (modelo, CV, tensão, fases, polos).
+- **Rebobinamento é opcional:** switch “Incluir rebobinamento (buscar preço da tabela)” puxa a matriz; valor `0,00` = sem linha de rebobinamento.
+- Orçamento válido com motor + peças e/ou mão de obra (sem exigir rebobinamento).
 - Peças: campo de **busca textual** + dropdown filtrado (seleção automática se só 1 resultado).
 - Mão de obra geral: texto livre + valor.
 - Persistência: orçamento + itens; edição recria itens.
@@ -189,7 +196,8 @@ MotorControl/
 
 - Cabeçalho: logo centralizada + dados da empresa (Config) centralizados.
 - Dados do cliente: busca por **igualdade de nome** com tabela cliente; preenche CNPJ/CPF, endereço, nº, bairro, cidade, estado, tel se existirem.
-- Itens: rebobinar (descrição com fases/marca/modelo/CV/RPM) + peças + mão de obra.
+- **Bloco “Dados do motor”** sempre presente (marca, modelo, potência, tensão, fases, polos, RPM), mesmo sem rebobinamento.
+- Itens: rebobinamento (só se valor > 0) + peças + mão de obra.
 - Nome do arquivo: `Orcamento_{Cliente}_{dd-mm-yyyy}.pdf` (com sufixo do id se já existir).
 - Pasta: `orcamentos_emitidos/` via `get_orcamentos_dir()` (`get_app_root()`).
 - Assinatura no rodapé: chave Config `empresa_assinatura` (editável em Configurações).
@@ -260,7 +268,7 @@ Gera `dist/MotorControl.exe`, copia `motorcontrol.db` e `assets/logo.png` para a
 
 | Requisito | Situação | Impacto na reavaliação |
 |-----------|----------|------------------------|
-| OS com estados | Substituída por Orçamento simplificado | Decidir se o produto é “orçamento-first” ou se OS completa ainda é meta |
+| OS com estados | Substituída por Orçamento simplificado | **Decisão fechada: orçamento-first.** OS completa = futuro condicional |
 | 3 tipos de PDF | Só orçamento | Escopo de documentos incompleto |
 | CPF/CNPJ obrigatório/único | Opcional | Compliance / cadastro fiscal |
 | Motor com série + FK cliente | String + sem série na UI | Prontuário frágil; renomear cliente quebra vínculo visual |
@@ -318,8 +326,9 @@ Gera `dist/MotorControl.exe`, copia `motorcontrol.db` e `assets/logo.png` para a
 
 ### Fase C — Produto (médio/longo)
 
-- [ ] Decidir: evoluir Orçamento → OS completa **ou** oficializar orçamento como núcleo e reescrever PRD.
-- [ ] PDFs adicionais (entrada / garantia) se ainda forem necessidade de negócio.
+- [x] **Decisão:** oficializar **orçamento-first** (PRD/visão/regras + este doc). OS completa **não** está no escopo ativo.
+- [x] Orçamento/PDF com dados do motor **sem** exigir rebobinamento.
+- [ ] PDFs adicionais (entrada / garantia) — **futuro condicional**, só se a oficina pedir.
 - [ ] Backup automático periódico ou ao sair.
 - [ ] Testes automatizados mínimos (total do orçamento, match de preço, PDF path).
 - [ ] Trocar `float` por `Decimal` em valores.
@@ -375,16 +384,12 @@ Manter junto do `.exe`: `motorcontrol.db`, pasta `assets\` (logo), pasta `backup
 
 ## 14. Conclusão executiva
 
-O MotorControl **está operacional** como sistema de **cadastro + precificação + orçamento + PDF + WhatsApp + backup**, adequado ao uso diário de uma oficina pequena/média em Windows offline (com exceção do WhatsApp).
+O MotorControl **está operacional** como sistema **orçamento-first**: **cadastro + precificação + orçamento + PDF + WhatsApp + backup**, adequado ao uso diário de uma oficina pequena/média em Windows offline (com exceção do WhatsApp).
 
-A distância maior em relação ao PRD de julho/2026 é a **não implementação da OS completa** e a simplificação do domínio (cliente por nome, status livre, um único tipo de PDF). A arquitetura em camadas está **iniciada**, mas a UI ainda concentra regra e persistência.
+A decisão estratégica está **fechada**: o produto é **orçamento-first**. OS completa, PDFs de entrada/garantia e máquina de estados longa ficam como **futuro condicional**, não como meta ativa. O domínio permanece simplificado (cliente por nome, status livre no orçamento, um PDF principal). A arquitetura em camadas está **iniciada**, mas a UI ainda concentra regra e persistência.
 
-Para a reavaliação, a decisão estratégica principal é:
-
-> **Oficializar o produto “orçamento-first”** (atualizar PRD/docs) **ou** **investir em OS + estados + FK cliente** para cumprir a visão original.
-
-Sem essa decisão, melhorias técnicas (WAL, Decimal, serviços) ainda valem, mas o roadmap de produto fica ambíguo.
+Próximos ganhos de maior valor: **Fase B** (FK `cliente_id`, unificar migração, extrair serviços) e higiene técnica (Decimal, testes).
 
 ---
 
-*Documento gerado a partir da inspeção do código em `src/`, commits do repositório GitHub e da pasta `docs/` existente.*
+*Documento gerado a partir da inspeção do código em `src/`, commits do repositório GitHub e da pasta `docs/` existente. Atualizado com a decisão orçamento-first (2026-11-30).*
