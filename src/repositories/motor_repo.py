@@ -130,7 +130,7 @@ class MotorRepository:
                         "orcamento_id": orcamento.id,
                         "data_entrada": orcamento.data_emissao,
                         "problema_ou_servico": descricao_servico,
-                        "valor_total": orcamento.valor_total or 0.0,
+                        "valor_total": orcamento.valor_total or 0,
                         "status": orcamento.status or "Pendente",
                     }
                 )

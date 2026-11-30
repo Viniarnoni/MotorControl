@@ -1,4 +1,5 @@
 import flet as ft
+from src.core.money import format_money
 from src.services.orcamento_service import OrcamentoService, OrcamentoServiceError
 
 _CORES_FT = {
@@ -108,9 +109,9 @@ class OrcamentoLista(ft.Column):
                         ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
                         ft.Divider(color=ft.Colors.GREY_800, height=10),
                         ft.Row([
-                            ft.Text(f"Mão de Obra: R$ {o.valor_mao_de_obra:.2f}", color=ft.Colors.GREY_400, size=12),
-                            ft.Text(f"Peças: R$ {o.valor_pecas:.2f}", color=ft.Colors.GREY_400, size=12),
-                            ft.Text(f"TOTAL: R$ {o.valor_total:.2f}", color=ft.Colors.GREEN_400, weight=ft.FontWeight.BOLD, size=14),
+                            ft.Text(f"Mão de Obra: {format_money(o.valor_mao_de_obra)}", color=ft.Colors.GREY_400, size=12),
+                            ft.Text(f"Peças: {format_money(o.valor_pecas)}", color=ft.Colors.GREY_400, size=12),
+                            ft.Text(f"TOTAL: {format_money(o.valor_total)}", color=ft.Colors.GREEN_400, weight=ft.FontWeight.BOLD, size=14),
                         ], alignment=ft.MainAxisAlignment.SPACE_BETWEEN)
                     ]),
                     bgcolor=ft.Colors.GREY_900, padding=15, border_radius=6

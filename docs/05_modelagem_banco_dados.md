@@ -71,7 +71,7 @@ Relacionamentos:
 | cv | str | Chave da matriz |
 | fases | str | |
 | polos | str | |
-| preco_rebobinagem | float | |
+| preco_rebobinagem | Decimal | 2 casas; SQLite NUMERIC/REAL legado coerido |
 
 **UNIQUE:** `(cv, fases, polos)` — índice `ux_precoservico_matriz`.
 
@@ -81,7 +81,7 @@ Relacionamentos:
 |-------|------|------------|
 | id | int PK | |
 | nome | str | Único case-insensitive (`ux_precopeca_nome` em `lower(trim(nome))`) |
-| preco_unitario | float | |
+| preco_unitario | Decimal | 2 casas; SQLite NUMERIC/REAL legado coerido |
 
 ### `orcamento`
 
@@ -93,11 +93,11 @@ Relacionamentos:
 | cliente_nome | str | Snapshot do nome na emissão |
 | cliente_id | int? FK | Preferencial para PDF/WhatsApp; backfill por nome |
 | data_emissao | date | |
-| valor_rebobinamento | float | |
+| valor_rebobinamento | Decimal | 2 casas |
 | descricao_mao_de_obra | str? | Texto livre |
-| valor_mao_de_obra | float | |
-| valor_pecas | float | |
-| valor_total | float | rebobinação + MO + peças |
+| valor_mao_de_obra | Decimal | 2 casas |
+| valor_pecas | Decimal | 2 casas |
+| valor_total | Decimal | rebobinação + MO + peças |
 | observacoes | str? | |
 | status | str | Pendente / Aprovado / Reprovado / Finalizado |
 
@@ -109,8 +109,8 @@ Relacionamentos:
 | orcamento_id | int | |
 | descricao | str | Snapshot da peça |
 | quantidade | int | Default 1 |
-| preco_unitario | float | |
-| preco_total | float | |
+| preco_unitario | Decimal | 2 casas |
+| preco_total | Decimal | 2 casas |
 
 ### `config`
 

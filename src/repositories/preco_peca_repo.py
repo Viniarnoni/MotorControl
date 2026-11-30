@@ -4,6 +4,7 @@ from sqlmodel import select
 
 from src.core.database import get_session
 from src.core.db_errors import traduzir_integrity_ou_none
+from src.core.money import ZERO, money
 from src.models.entities import PrecoPeca
 
 
@@ -32,8 +33,16 @@ class PrecoPecaRepository:
         nome = (peca.nome or "").strip()
         if not nome:
             raise PrecoPecaRepositoryError("O nome da peça é obrigatório.")
-        if peca.preco_unitario is None or float(peca.preco_unitario) < 0:
-            raise PrecoPecaRepositoryError("Informe um preço unitário válido (zero ou maior).")
+        try:
+            peca.preco_unitario = money(peca.preco_unitario)
+        except Exception as ex:
+            raise PrecoPecaRepositoryError(
+                "Informe um preço unitário válido (zero ou maior)."
+            ) from ex
+        if peca.preco_unitario < ZERO:
+            raise PrecoPecaRepositoryError(
+                "Informe um preço unitário válido (zero ou maior)."
+            )
         existente = PrecoPecaRepository.find_by_nome(nome, exclude_id=peca.id)
         if existente:
             raise PrecoPecaRepositoryError(

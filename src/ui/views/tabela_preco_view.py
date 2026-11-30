@@ -1,4 +1,5 @@
 ﻿import flet as ft
+from src.core.money import format_money, parse_money
 from src.models.entities import PrecoServico, PrecoPeca
 from src.repositories.preco_servico_repo import (
     PrecoServicoRepository,
@@ -154,7 +155,7 @@ class TabelaPrecoView(ft.Container):
                 ft.DataCell(ft.Text(s.cv)),
                 ft.DataCell(ft.Text(s.fases)),
                 ft.DataCell(ft.Text(s.polos)),
-                ft.DataCell(ft.Text(f"R$ {s.preco_rebobinagem:.2f}")),
+                ft.DataCell(ft.Text(format_money(s.preco_rebobinagem))),
                 ft.DataCell(ft.IconButton(icon=ft.Icons.DELETE_OUTLINE, icon_color=ft.Colors.RED_400, on_click=lambda e, sid=s.id: self.abrir_dialogo_exclusao(sid, "servico")))
             ]))
 
@@ -162,7 +163,7 @@ class TabelaPrecoView(ft.Container):
         for p in PrecoPecaRepository.get_all():
             self.table_pecas.rows.append(ft.DataRow(cells=[
                 ft.DataCell(ft.Text(p.nome)),
-                ft.DataCell(ft.Text(f"R$ {p.preco_unitario:.2f}")),
+                ft.DataCell(ft.Text(format_money(p.preco_unitario))),
                 ft.DataCell(ft.IconButton(icon=ft.Icons.DELETE_OUTLINE, icon_color=ft.Colors.RED_400, on_click=lambda e, pid=p.id: self.abrir_dialogo_exclusao(pid, "peca")))
             ]))
         self.pg.update()
@@ -203,7 +204,7 @@ class TabelaPrecoView(ft.Container):
             return
         
         try:
-            val = float(self.txt_serv_preco.value)
+            val = parse_money(self.txt_serv_preco.value)
             cv_normalizado = (self.txt_serv_cv.value or "").strip().replace(",", ".")
             novo = PrecoServico(cv=cv_normalizado, fases=self.drop_serv_fases.value, polos=self.drop_serv_polos.value, preco_rebobinagem=val)
             PrecoServicoRepository.create(novo)
@@ -227,7 +228,7 @@ class TabelaPrecoView(ft.Container):
             return
             
         try:
-            val = float(self.txt_peca_preco.value)
+            val = parse_money(self.txt_peca_preco.value)
             nova = PrecoPeca(nome=self.txt_peca_nome.value, preco_unitario=val)
             PrecoPecaRepository.create(nova)
             

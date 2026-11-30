@@ -1,4 +1,5 @@
 import flet as ft
+from src.core.money import ZERO, format_money, format_money_plain, money, parse_money
 from src.models.entities import Motor, Orcamento
 from src.repositories.motor_repo import MotorRepository
 from src.repositories.preco_peca_repo import PrecoPecaRepository
@@ -245,7 +246,9 @@ class OrcamentoForm(ft.Column):
         self.drop_pecas.options.clear()
         for p in pecas:
             self.drop_pecas.options.append(
-                ft.dropdown.Option(key=str(p.id), text=f"{p.nome} (R$ {p.preco_unitario:.2f})")
+                ft.dropdown.Option(
+                    key=str(p.id), text=f"{p.nome} ({format_money(p.preco_unitario)})"
+                )
             )
 
         # Se só sobrou uma peça, já seleciona automaticamente
@@ -290,7 +293,9 @@ class OrcamentoForm(ft.Column):
             if motor:
                 preco_servico = self.buscar_preco_rebobinagem(motor.cv, motor.fases, motor.polos)
                 if preco_servico:
-                    self.txt_valor_rebobinamento.value = f"{preco_servico.preco_rebobinagem:.2f}"
+                    self.txt_valor_rebobinamento.value = format_money_plain(
+                        preco_servico.preco_rebobinagem
+                    )
                 else:
                     self.txt_valor_rebobinamento.value = "0.00"
                     base = self._texto_detalhes_motor(motor)
@@ -317,12 +322,10 @@ class OrcamentoForm(ft.Column):
         self.atualizar_totais_tela()
 
     def obter_valor_rebobinamento_seguro(self):
-        try: return float(self.txt_valor_rebobinamento.value)
-        except ValueError: return 0.0
+        return parse_money(self.txt_valor_rebobinamento.value)
 
     def obter_valor_mo_seguro(self):
-        try: return float(self.txt_valor_mao_de_obra.value)
-        except ValueError: return 0.0
+        return parse_money(self.txt_valor_mao_de_obra.value)
 
     def adicionar_peca_lista(self, e):
         if not self.drop_pecas.value: return
@@ -333,7 +336,13 @@ class OrcamentoForm(ft.Column):
         peca_id = int(self.drop_pecas.value)
         peca = next((p for p in self.pecas_disponiveis if p.id == peca_id), None)
         if peca:
-            self.itens_temporarios_pecas.append({"nome": peca.nome, "qtd": qtd, "preco_uni": peca.preco_unitario, "total": peca.preco_unitario * qtd})
+            unitario = money(peca.preco_unitario)
+            self.itens_temporarios_pecas.append({
+                "nome": peca.nome,
+                "qtd": qtd,
+                "preco_uni": unitario,
+                "total": money(unitario * qtd),
+            })
             self.txt_qtd_peca.value = "1"
             self.drop_pecas.value = None
             self.txt_busca_peca.value = ""
@@ -349,15 +358,17 @@ class OrcamentoForm(ft.Column):
 
     def atualizar_totais_tela(self):
         self.table_itens_pecas.rows.clear()
-        total_pecas = 0.0
+        total_pecas = ZERO
         for i, item in enumerate(self.itens_temporarios_pecas):
-            total_pecas += item["total"]
+            total_pecas += money(item["total"])
             self.table_itens_pecas.rows.append(ft.DataRow(cells=[
                 ft.DataCell(ft.Text(item["nome"])), ft.DataCell(ft.Text(str(item["qtd"]))),
-                ft.DataCell(ft.Text(f"R$ {item['preco_uni']:.2f}")), ft.DataCell(ft.Text(f"R$ {item['total']:.2f}")),
+                ft.DataCell(ft.Text(format_money(item["preco_uni"]))),
+                ft.DataCell(ft.Text(format_money(item["total"]))),
                 ft.DataCell(ft.IconButton(ft.Icons.DELETE_FOREVER, icon_color=ft.Colors.RED_400, on_click=lambda e, idx=i: self.remover_peca_lista(idx)))
             ]))
-        
+        total_pecas = money(total_pecas)
+
         # Centraliza o calculo total na entidade Orcamento.
         orcamento_preview = Orcamento(
             motor_id=0,
@@ -368,8 +379,8 @@ class OrcamentoForm(ft.Column):
             valor_pecas=total_pecas,
         )
         total_geral = orcamento_preview.calcular_total()
-        self.txt_total_pecas.value = f"Total Peças: R$ {total_pecas:.2f}"
-        self.txt_total_geral.value = f"VALOR TOTAL: R$ {total_geral:.2f}"
+        self.txt_total_pecas.value = f"Total Peças: {format_money(total_pecas)}"
+        self.txt_total_geral.value = f"VALOR TOTAL: {format_money(total_geral)}"
         self.pg.update()
 
     def carregar_orcamento_para_edicao(self, orcamento_id):
@@ -390,20 +401,28 @@ class OrcamentoForm(ft.Column):
                 self.txt_detalhes_motor.value = self._texto_detalhes_motor(motor)
                 self.txt_detalhes_motor.color = ft.Colors.WHITE
 
-            self.txt_valor_rebobinamento.value = f"{orcamento.valor_rebobinamento:.2f}"
+            self.txt_valor_rebobinamento.value = format_money_plain(
+                orcamento.valor_rebobinamento
+            )
             self.txt_desc_mao_de_obra.value = orcamento.descricao_mao_de_obra or ""
-            self.txt_valor_mao_de_obra.value = f"{orcamento.valor_mao_de_obra:.2f}"
+            self.txt_valor_mao_de_obra.value = format_money_plain(
+                orcamento.valor_mao_de_obra
+            )
 
             # Rebobinamento é opcional; switch só liga se o valor salvo for > 0
-            self.switch_rebobinar.value = (orcamento.valor_rebobinamento or 0) > 0.01
+            self.switch_rebobinar.value = money(orcamento.valor_rebobinamento) > money(
+                "0.01"
+            )
             self.txt_obs.value = orcamento.observacoes or ""
 
             itens = OrcamentoService.obter_itens(orcamento_id)
             self.itens_temporarios_pecas.clear()
             for item in itens:
                 self.itens_temporarios_pecas.append({
-                    "nome": item.descricao, "qtd": item.quantidade,
-                    "preco_uni": item.preco_unitario, "total": item.preco_total
+                    "nome": item.descricao,
+                    "qtd": item.quantidade,
+                    "preco_uni": money(item.preco_unitario),
+                    "total": money(item.preco_total),
                 })
 
             self.btn_salvar.text = "Atualizar Orçamento"

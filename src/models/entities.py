@@ -1,8 +1,11 @@
 ﻿from datetime import date
+from decimal import Decimal
 from typing import Optional
 
 from sqlalchemy import UniqueConstraint
 from sqlmodel import Field, SQLModel
+
+from src.core.money import ZERO, money
 
 # Status válidos do orçamento (domínio orçamento-first)
 STATUS_ORCAMENTO = ("Pendente", "Aprovado", "Reprovado", "Finalizado")
@@ -53,14 +56,14 @@ class PrecoServico(SQLModel, table=True):
     cv: str
     fases: str
     polos: str
-    preco_rebobinagem: float
+    preco_rebobinagem: Decimal = Field(default=ZERO, max_digits=12, decimal_places=2)
 
 
 class PrecoPeca(SQLModel, table=True):
     id: Optional[int] = Field(default=None, primary_key=True)
     # Unicidade case-insensitive via índice em migration.py (lower(trim(nome)))
     nome: str
-    preco_unitario: float
+    preco_unitario: Decimal = Field(default=ZERO, max_digits=12, decimal_places=2)
 
 
 class Orcamento(SQLModel, table=True):
@@ -71,20 +74,20 @@ class Orcamento(SQLModel, table=True):
     cliente_id: Optional[int] = Field(default=None, foreign_key="cliente.id", index=True)
     data_emissao: date = Field(default_factory=date.today)
 
-    valor_rebobinamento: float = 0.0
+    valor_rebobinamento: Decimal = Field(default=ZERO, max_digits=12, decimal_places=2)
     descricao_mao_de_obra: Optional[str] = None
-    valor_mao_de_obra: float = 0.0
+    valor_mao_de_obra: Decimal = Field(default=ZERO, max_digits=12, decimal_places=2)
 
-    valor_pecas: float = 0.0
-    valor_total: float = 0.0
+    valor_pecas: Decimal = Field(default=ZERO, max_digits=12, decimal_places=2)
+    valor_total: Decimal = Field(default=ZERO, max_digits=12, decimal_places=2)
     observacoes: Optional[str] = None
     status: str = Field(default="Pendente")
 
-    def calcular_total(self) -> float:
-        return (
-            (self.valor_mao_de_obra or 0.0)
-            + (self.valor_rebobinamento or 0.0)
-            + (self.valor_pecas or 0.0)
+    def calcular_total(self) -> Decimal:
+        return money(
+            money(self.valor_mao_de_obra)
+            + money(self.valor_rebobinamento)
+            + money(self.valor_pecas)
         )
 
 
@@ -93,5 +96,5 @@ class ItemOrcamento(SQLModel, table=True):
     orcamento_id: int
     descricao: str
     quantidade: int = 1
-    preco_unitario: float
-    preco_total: float
+    preco_unitario: Decimal = Field(default=ZERO, max_digits=12, decimal_places=2)
+    preco_total: Decimal = Field(default=ZERO, max_digits=12, decimal_places=2)
