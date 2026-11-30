@@ -126,8 +126,56 @@ class PDFService:
             ('BOTTOMPADDING', (0,0), (-1,-1), 4),
         ]))
         story.append(tabela_cliente)
+        story.append(Spacer(1, 12))
+
+        # --- DADOS DO MOTOR (sempre no PDF, independente de rebobinamento) ---
+        estilo_secao = ParagraphStyle(
+            'SecaoMotor', parent=estilo_negrito, fontSize=11, spaceAfter=6
+        )
+        story.append(Paragraph("Dados do motor", estilo_secao))
+
+        if motor:
+            modelo_pdf = motor.modelo or motor.tipo or "—"
+            dados_motor = [
+                [
+                    Paragraph(f"<b>Marca:</b> {motor.marca or '—'}", estilo_texto),
+                    Paragraph(f"<b>Modelo:</b> {modelo_pdf}", estilo_texto),
+                    Paragraph(f"<b>Potência:</b> {motor.cv or '—'} CV", estilo_texto),
+                ],
+                [
+                    Paragraph(f"<b>Tensão:</b> {motor.tensao or '—'}", estilo_texto),
+                    Paragraph(f"<b>Fases:</b> {motor.fases or '—'}", estilo_texto),
+                    Paragraph(f"<b>Polos:</b> {motor.polos or '—'}", estilo_texto),
+                ],
+                [
+                    Paragraph(f"<b>RPM:</b> {motor.rpm or '—'}", estilo_texto),
+                    Paragraph("", estilo_texto),
+                    Paragraph("", estilo_texto),
+                ],
+            ]
+        else:
+            dados_motor = [[
+                Paragraph(
+                    f"<b>Descrição:</b> {orcamento.motor_descricao or '—'}",
+                    estilo_texto,
+                ),
+                Paragraph("", estilo_texto),
+                Paragraph("", estilo_texto),
+            ]]
+
+        tabela_motor = Table(dados_motor, colWidths=[175, 175, 175])
+        tabela_motor.setStyle(TableStyle([
+            ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), 4),
+            ('BOX', (0, 0), (-1, -1), 0.5, colors.black),
+            ('LEFTPADDING', (0, 0), (-1, -1), 6),
+            ('RIGHTPADDING', (0, 0), (-1, -1), 6),
+            ('TOPPADDING', (0, 0), (-1, -1), 4),
+        ]))
+        story.append(tabela_motor)
         story.append(Spacer(1, 15))
-        
+
         # --- TABELA DE ITENS (MÃO DE OBRA E PEÇAS) ---
         dados_tabela_pecas = [
             [
@@ -137,41 +185,39 @@ class PDFService:
                 Paragraph("<b>TOTAL</b>", estilo_tabela_centro)
             ]
         ]
-        
+
         valor_rebobinagem = orcamento.valor_rebobinamento or 0.0
         if valor_rebobinagem < 0.01:
             valor_rebobinagem = 0.0
 
-        # 1. BLOCO DE REBOBINAGEM
+        # 1. BLOCO DE REBOBINAGEM (opcional — só se houver valor)
         if valor_rebobinagem > 0:
+            descricao_rebo = "Rebobinamento de motor elétrico"
             if motor:
-                # Modificação: Tudo em uma linha e exibindo RPM no lugar de Polos
-                fases_str = f" {motor.fases}" if motor.fases else ""
-                marca_str = f" marca: {motor.marca}" if motor.marca else ""
+                partes = []
+                if motor.fases:
+                    partes.append(str(motor.fases))
+                if motor.marca:
+                    partes.append(f"marca {motor.marca}")
                 modelo_pdf = motor.modelo or motor.tipo
-                mod_str = f" mod: {modelo_pdf}" if modelo_pdf else ""
-                cv_str = f" CV: {motor.cv}" if motor.cv else ""
-                rpm_str = f" RPM: {motor.rpm}" if motor.rpm else ""
-                
-                descricao_completa = f"Rebobinar motor elétrico{fases_str}{marca_str}{mod_str}{cv_str}{rpm_str}"
-                
-                dados_tabela_pecas.append([
-                    Paragraph("1", estilo_texto),
-                    Paragraph(descricao_completa, estilo_texto),
-                    Paragraph(f"R$ {valor_rebobinagem:.2f}", estilo_tabela_dir),
-                    Paragraph(f"R$ {valor_rebobinagem:.2f}", estilo_tabela_dir)
-                ])
-            else:
-                dados_tabela_pecas.append([
-                    Paragraph("1", estilo_texto),
-                    Paragraph(f"Serviço de Rebobinagem: {orcamento.motor_descricao}", estilo_texto),
-                    Paragraph(f"R$ {valor_rebobinagem:.2f}", estilo_tabela_dir),
-                    Paragraph(f"R$ {valor_rebobinagem:.2f}", estilo_tabela_dir)
-                ])
-            
-            # Pula uma linha em branco após o bloco de Rebobinagem
+                if modelo_pdf:
+                    partes.append(f"mod. {modelo_pdf}")
+                if motor.cv:
+                    partes.append(f"{motor.cv} CV")
+                if partes:
+                    descricao_rebo = f"Rebobinamento de motor elétrico ({', '.join(partes)})"
+            elif orcamento.motor_descricao:
+                descricao_rebo = f"Rebobinamento: {orcamento.motor_descricao}"
+
             dados_tabela_pecas.append([
-                Paragraph("", estilo_texto), Paragraph("", estilo_texto), Paragraph("", estilo_texto), Paragraph("", estilo_texto)
+                Paragraph("1", estilo_texto),
+                Paragraph(descricao_rebo, estilo_texto),
+                Paragraph(f"R$ {valor_rebobinagem:.2f}", estilo_tabela_dir),
+                Paragraph(f"R$ {valor_rebobinagem:.2f}", estilo_tabela_dir)
+            ])
+            dados_tabela_pecas.append([
+                Paragraph("", estilo_texto), Paragraph("", estilo_texto),
+                Paragraph("", estilo_texto), Paragraph("", estilo_texto)
             ])
 
         # 2. BLOCO DE PEÇAS E COMPONENTES
