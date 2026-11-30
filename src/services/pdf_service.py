@@ -10,7 +10,7 @@ from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib import colors
 from sqlmodel import select
 from src.core.database import get_session
-from src.core.paths import get_logo_path
+from src.core.paths import get_logo_path, get_orcamentos_dir
 from src.models.entities import Orcamento, ItemOrcamento, Motor, Cliente
 from src.repositories.config_repo import ConfigRepository
 
@@ -43,8 +43,8 @@ class PDFService:
 
     @staticmethod
     def gerar_pdf(orcamento_id: int) -> str:
-        pasta_saida = Path("orcamentos_emitidos")
-        pasta_saida.mkdir(exist_ok=True)
+        pasta_saida = get_orcamentos_dir()
+        pasta_saida.mkdir(parents=True, exist_ok=True)
         dados_empresa = ConfigRepository.get_company_data()
         
         with get_session() as session:
@@ -226,7 +226,7 @@ class PDFService:
         dados_rodape = [
             [
                 Paragraph(f"<b>Data:</b> {data_str}", estilo_texto),
-                Paragraph("<b>Ass:</b> Felipe Barrere Arnoni", estilo_tabela_centro),
+                Paragraph(f"<b>Ass:</b> {dados_empresa['empresa_assinatura']}", estilo_tabela_centro),
                 Paragraph(f"<b>TOTAL: R$: {orcamento.calcular_total():.2f}</b>", estilo_tabela_dir)
             ]
         ]

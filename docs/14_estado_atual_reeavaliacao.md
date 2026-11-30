@@ -1,9 +1,9 @@
 # 14 — Estado Atual, Arquitetura e Reavaliação do MotorControl
 
 **Projeto:** MotorControl  
-**Versão do documento:** 2.0  
-**Data:** 27 de novembro de 2026  
-**Último commit documentado:** `2c53949` (`feat: ajusta cadastro de motor e PDF do orcamento`)  
+**Versão do documento:** 2.1  
+**Data:** 30 de novembro de 2026  
+**Último commit documentado:** Fase A — estabilizar (PDF path, WAL, assinatura Config, stubs, docs 05/13)  
 **Repositório:** https://github.com/Viniarnoni/MotorControl  
 
 ---
@@ -71,7 +71,7 @@ Três camadas: UI → Domínio/Service → Repository/Data.
 │  Contém também regras, SQL pontual e orquestração   │
 ├─────────────────────────────────────────────────────┤
 │  Services (parcial)                                 │
-│  pdf_service.py  |  order_service.py (vazio)        │
+│  pdf_service.py  |  order_service.py (planejado)    │
 ├─────────────────────────────────────────────────────┤
 │  Repositories (CRUD / consultas)                    │
 │  cliente, motor, orcamento, preços, config          │
@@ -103,15 +103,15 @@ MotorControl/
     ├── migration.py        # ALTER TABLE no boot
     ├── core/
     │   ├── database.py     # engine + init_db + get_session
-    │   ├── paths.py        # raiz, db, backups, logo
-    │   └── config.py       # vazio
+    │   ├── paths.py        # raiz, db, backups, orcamentos, logo
+    │   └── config.py       # planejado (docstring)
     ├── models/entities.py
     ├── repositories/
     ├── services/
     │   ├── pdf_service.py
-    │   └── order_service.py  # vazio
+    │   └── order_service.py  # planejado (docstring)
     └── ui/
-        ├── views/   (dashboard, motor, cliente, preços, orçamento, config, login vazio)
+        ├── views/   (dashboard, motor, cliente, preços, orçamento, config, login planejado)
         └── components/ (forms, cards, lista orçamento)
 ```
 
@@ -191,12 +191,12 @@ MotorControl/
 - Dados do cliente: busca por **igualdade de nome** com tabela cliente; preenche CNPJ/CPF, endereço, nº, bairro, cidade, estado, tel se existirem.
 - Itens: rebobinar (descrição com fases/marca/modelo/CV/RPM) + peças + mão de obra.
 - Nome do arquivo: `Orcamento_{Cliente}_{dd-mm-yyyy}.pdf` (com sufixo do id se já existir).
-- Pasta: `orcamentos_emitidos/` (relativa ao CWD — ponto de atenção no `.exe`).
-- Assinatura no rodapé ainda **hardcoded** (“Felipe Barrere Arnoni”).
+- Pasta: `orcamentos_emitidos/` via `get_orcamentos_dir()` (`get_app_root()`).
+- Assinatura no rodapé: chave Config `empresa_assinatura` (editável em Configurações).
 
 ### 6.7. Configurações
 
-- Edita `empresa_nome`, `empresa_linha_1`, `empresa_linha_2`.
+- Edita `empresa_nome`, `empresa_linha_1`, `empresa_linha_2`, `empresa_assinatura`.
 - Backup manual → `backups/backup_motorcontrol_YYYYMMDD_HHMM.db`.
 
 ### 6.8. Empacotamento
@@ -265,10 +265,10 @@ Gera `dist/MotorControl.exe`, copia `motorcontrol.db` e `assets/logo.png` para a
 | CPF/CNPJ obrigatório/único | Opcional | Compliance / cadastro fiscal |
 | Motor com série + FK cliente | String + sem série na UI | Prontuário frágil; renomear cliente quebra vínculo visual |
 | Offline 100% | WhatsApp usa rede | Atualizar RNF01 ou isolar feature |
-| WAL SQLite | Não configurado | Risco em queda de energia |
+| WAL SQLite | Habilitado (`PRAGMA journal_mode=WAL`) | — |
 | Decimal para dinheiro | float | Risco de arredondamento |
 | Camada de domínio | Quase vazia | Testabilidade e manutenção |
-| Docs 05/13 | Desatualizados (nomes EN, fluxo OS) | Confundem novos contribuidores |
+| Docs 05/13 | Alinhados ao as-built (Fase A) | Manter sincronizados com o código |
 
 ---
 
@@ -278,15 +278,15 @@ Gera `dist/MotorControl.exe`, copia `motorcontrol.db` e `assets/logo.png` para a
 
 1. **Cliente sem FK** em Motor/Orçamento — matching por nome no PDF/WhatsApp.
 2. **SQL e regras na UI** — `orcamento_form` / `orcamento_lista` bypassam repositório.
-3. **PDF path relativo** — `orcamentos_emitidos/` deveria usar `get_app_root()`.
+3. ~~**PDF path relativo**~~ — resolvido na Fase A (`get_orcamentos_dir()`).
 4. **Dualidade migration.py × Alembic × entities** — drift de schema.
-5. **Assinatura e defaults da empresa hardcoded** em código/PDF.
+5. ~~**Assinatura hardcoded**~~ — resolvido na Fase A (`empresa_assinatura` em Config). Defaults de empresa ainda existem como fallback em `ConfigRepository.DEFAULTS`.
 
 ### Média
 
 6. Valores monetários em `float`.
-7. Sem WAL / sem testes automatizados (há `docs/08`, zero `test_*.py` no repo).
-8. Arquivos stub vazios (`login_view`, `order_service`, `config.py`).
+7. Sem testes automatizados (há `docs/08`, zero `test_*.py` no repo). WAL habilitado na Fase A.
+8. Stubs documentados como planejado (`login_view`, `order_service`, `config.py`) — sem implementação.
 9. Toast com thread em preços.
 10. Fotos com path absoluto — quebram se a pasta mudar.
 
@@ -302,12 +302,12 @@ Gera `dist/MotorControl.exe`, copia `motorcontrol.db` e `assets/logo.png` para a
 
 ### Fase A — Estabilizar (curto prazo, baixo risco)
 
-- [ ] PDF e pasta de emissão via `get_app_root()`.
-- [ ] Habilitar `PRAGMA journal_mode=WAL`.
-- [ ] Mover assinatura do PDF para Config.
-- [ ] Remover stubs vazios ou documentar como “planejado”.
-- [ ] Atualizar `13_manual_operacao.md` ao fluxo real (cliente → motor → orçamento → PDF).
-- [ ] Alinhar `05_modelagem_banco_dados.md` às tabelas reais em PT.
+- [x] PDF e pasta de emissão via `get_app_root()`.
+- [x] Habilitar `PRAGMA journal_mode=WAL`.
+- [x] Mover assinatura do PDF para Config.
+- [x] Remover stubs vazios ou documentar como “planejado”.
+- [x] Atualizar `13_manual_operacao.md` ao fluxo real (cliente → motor → orçamento → PDF).
+- [x] Alinhar `05_modelagem_banco_dados.md` às tabelas reais em PT.
 
 ### Fase B — Integridade de dados (médio prazo)
 
@@ -363,11 +363,12 @@ Manter junto do `.exe`: `motorcontrol.db`, pasta `assets\` (logo), pasta `backup
 |---------|----------------------|
 | `00`–`03`, `02_prd` | Intenção original; **não** use como checklist sem cruzar com este doc |
 | `04_arquitetura` | Idealizado; reality check na §4 deste doc |
-| `05_modelagem` | **Desatualizado** (nomes EN / OS) |
-| `07` segurança | Conceitos; validar WAL e backups reais |
+| `05_modelagem` | As-built em PT (v2.1); legado EN só no final |
+| `07` segurança | Conceitos; WAL habilitado; validar backups reais |
 | `08` testes | Plano; implementação de testes ainda ausente |
 | `09` implantação | Complementar com `build_exe.ps1` |
 | `12_as_built` | Resumo curto; detalhes aqui e na revisão do 12 |
+| `13_manual` | Fluxo real cliente → motor → orçamento → PDF |
 | **`14` (este)** | **Fonte da verdade para reavaliação 2026** |
 
 ---
