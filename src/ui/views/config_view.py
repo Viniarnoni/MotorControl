@@ -1,9 +1,6 @@
-import shutil
-from datetime import datetime
-
 import flet as ft
-from src.core.paths import get_backups_dir, get_database_path
 from src.repositories.config_repo import ConfigRepository
+from src.services.backup_service import BackupService, BackupServiceError
 
 class ConfigView(ft.Container):
     def __init__(self, page: ft.Page):
@@ -62,7 +59,8 @@ class ConfigView(ft.Container):
                     content=ft.Column([
                         ft.Text("Segurança e Backup", size=16, weight=ft.FontWeight.BOLD, color=ft.Colors.BLUE_GREY_700),
                         ft.Text(
-                            "Crie uma cópia do banco de dados atual na pasta de backups do projeto.",
+                            "Crie uma cópia do banco de dados atual na pasta de backups do projeto. "
+                            "O sistema também gera um backup automático ao fechar o aplicativo.",
                             color=ft.Colors.GREY_500,
                         ),
                         ft.Row([
@@ -118,20 +116,15 @@ class ConfigView(ft.Container):
 
     def gerar_backup(self, e):
         try:
-            banco_origem = get_database_path()
-            pasta_backup = get_backups_dir()
-            pasta_backup.mkdir(exist_ok=True)
-
-            if not banco_origem.exists():
-                raise FileNotFoundError("Arquivo do banco de dados não encontrado.")
-
-            timestamp = datetime.now().strftime("%Y%m%d_%H%M")
-            arquivo_backup = pasta_backup / f"backup_motorcontrol_{timestamp}.db"
-            shutil.copy2(banco_origem, arquivo_backup)
-
+            arquivo_backup = BackupService.gerar_backup()
             self.pg.snack_bar = ft.SnackBar(
                 ft.Text(f"Backup salvo com sucesso em: {arquivo_backup}"),
                 bgcolor=ft.Colors.GREEN_700,
+            )
+        except BackupServiceError as ex:
+            self.pg.snack_bar = ft.SnackBar(
+                ft.Text(f"Erro ao gerar backup: {ex}"),
+                bgcolor=ft.Colors.RED_700,
             )
         except Exception as ex:
             self.pg.snack_bar = ft.SnackBar(

@@ -4,6 +4,7 @@ from sqlmodel import select
 
 from src.core.database import get_session
 from src.core.db_errors import traduzir_integrity_ou_none
+from src.core.money import ZERO, money
 from src.models.entities import PrecoServico
 
 
@@ -37,7 +38,13 @@ class PrecoServicoRepository:
             raise PrecoServicoRepositoryError("A potência (CV) é obrigatória.")
         if not fases or not polos:
             raise PrecoServicoRepositoryError("Informe fases e polos da matriz.")
-        if preco.preco_rebobinagem is None or float(preco.preco_rebobinagem) < 0:
+        try:
+            preco.preco_rebobinagem = money(preco.preco_rebobinagem)
+        except Exception as ex:
+            raise PrecoServicoRepositoryError(
+                "Informe um preço de rebobinagem válido (zero ou maior)."
+            ) from ex
+        if preco.preco_rebobinagem < ZERO:
             raise PrecoServicoRepositoryError(
                 "Informe um preço de rebobinagem válido (zero ou maior)."
             )

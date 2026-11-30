@@ -7,6 +7,7 @@ if str(app_root) not in sys.path:
 
 import flet as ft
 from src.core.database import init_db
+from src.services.backup_service import BackupService
 from src.ui.views.dashboard_view import DashboardView
 from src.ui.views.motor_view import MotorView
 from src.ui.views.cliente_view import ClienteView
@@ -20,6 +21,16 @@ def main(page: ft.Page):
     page.title = 'MotorControl — Gestão de Oficina'
     page.theme_mode = ft.ThemeMode.DARK
     page.padding = 0
+
+    # Backup ao fechar: Flet 1.0 encerra o processo sem atexit; interceptar CLOSE.
+    page.window.prevent_close = True
+
+    async def ao_evento_janela(e: ft.WindowEvent):
+        if e.type == ft.WindowEventType.CLOSE:
+            BackupService.backup_ao_sair()
+            await page.window.destroy()
+
+    page.window.on_event = ao_evento_janela
 
     conteudo_central = ft.Container(expand=True)
 

@@ -1,5 +1,6 @@
 ﻿from sqlmodel import select, func
 from src.core.database import get_session
+from src.core.money import ZERO, money
 from src.models.entities import Orcamento, ItemOrcamento
 
 class OrcamentoRepository:
@@ -46,11 +47,14 @@ class OrcamentoRepository:
             with get_session() as session:
                 orcamentos = session.exec(select(Orcamento)).all()
                 total_orcamentos = len(orcamentos)
-                faturamento_estimado = sum((o.valor_total or 0.0) for o in orcamentos)
+                faturamento_estimado = ZERO
+                for o in orcamentos:
+                    faturamento_estimado += money(o.valor_total)
+                faturamento_estimado = money(faturamento_estimado)
                 ticket_medio = (
-                    faturamento_estimado / total_orcamentos
+                    money(faturamento_estimado / total_orcamentos)
                     if total_orcamentos > 0
-                    else 0.0
+                    else ZERO
                 )
 
                 return {
@@ -61,8 +65,8 @@ class OrcamentoRepository:
         except Exception:
             return {
                 "total_orcamentos": 0,
-                "faturamento_estimado": 0.0,
-                "ticket_medio": 0.0,
+                "faturamento_estimado": ZERO,
+                "ticket_medio": ZERO,
             }
 
     @staticmethod

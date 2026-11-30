@@ -1,4 +1,5 @@
 import flet as ft
+from src.core.money import format_money
 from src.repositories.orcamento_repo import OrcamentoRepository
 
 class DashboardView:
@@ -8,8 +9,8 @@ class DashboardView:
         self.funil_status = OrcamentoRepository.obter_funil_status()
         self.ultimos_orcamentos = OrcamentoRepository.obter_ultimos_orcamentos(limit=5)
 
-    def _formatar_moeda(self, valor: float) -> str:
-        return f"R$ {(valor or 0.0):.2f}"
+    def _formatar_moeda(self, valor) -> str:
+        return format_money(valor)
 
     def _criar_card(self, titulo: str, valor: str, icone: str, cor: str):
         return ft.Card(
@@ -115,13 +116,13 @@ class DashboardView:
                 ),
                 self._criar_card(
                     "Faturamento Estimado",
-                    f"R$ {self.resumo['faturamento_estimado']:.2f}",
+                    format_money(self.resumo["faturamento_estimado"]),
                     ft.Icons.ATTACH_MONEY,
                     ft.Colors.GREEN_400,
                 ),
                 self._criar_card(
                     "Ticket Médio",
-                    f"R$ {self.resumo['ticket_medio']:.2f}",
+                    format_money(self.resumo["ticket_medio"]),
                     ft.Icons.INSIGHTS,
                     ft.Colors.AMBER_400,
                 ),

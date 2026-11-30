@@ -1,9 +1,9 @@
 # 14 — Estado Atual, Arquitetura e Reavaliação do MotorControl
 
 **Projeto:** MotorControl  
-**Versão do documento:** 2.4  
+**Versão do documento:** 2.5  
 **Data:** 30 de novembro de 2026  
-**Último commit documentado:** Validações anti-duplicidade — UNIQUE indexes, IntegrityError PT-BR, reativação soft delete  
+**Último commit documentado:** Fase C — Decimal monetário, testes mínimos, backup ao sair  
 **Repositório:** https://github.com/Viniarnoni/MotorControl  
 **Decisão de produto (fechada):** **orçamento-first** — não implementar OS completa no escopo ativo.
 
@@ -33,7 +33,7 @@ O núcleo do produto é o fluxo **cliente → motor → orçamento → PDF**.
 3. Mantém **tabela de preços** (matriz CV × fases × polos para rebobinagem + catálogo de peças).
 4. Monta **orçamentos** com motor cadastrado + peças e/ou mão de obra; **rebobinamento é opcional** (ex.: só troca de rolamentos).
 5. Emite **PDF** (sempre com bloco de dados do motor), opcionalmente abre **WhatsApp**, acompanha status e histórico/rastreabilidade.
-6. Configura cabeçalho da empresa e gera **backup manual** do SQLite.
+6. Configura cabeçalho da empresa e gera **backup manual** do SQLite (há também **backup automático ao fechar**).
 
 ### O que NÃO existe (e permanece fora do escopo ativo)
 
@@ -42,7 +42,7 @@ O núcleo do produto é o fluxo **cliente → motor → orçamento → PDF**.
 - PDFs de comprovante de entrada e termo de garantia (**futuro condicional**).
 - Número de série como chave do prontuário.
 - Validação **obrigatória** de CPF/CNPJ (permanece opcional; se preenchido, valida dígitos e unicidade).
-- Backup automático ao fechar.
+- ~~Backup automático ao fechar~~ — implementado (Fase C; `BackupService.backup_ao_sair`).
 
 ---
 
@@ -77,15 +77,15 @@ Três camadas: UI → Domínio/Service → Repository/Data.
 │  Contém também regras, SQL pontual e orquestração   │
 ├─────────────────────────────────────────────────────┤
 │  Services                                           │
-│  pdf_service.py  |  orcamento_service.py            │
+│  pdf_service | orcamento_service | backup_service   │
 ├─────────────────────────────────────────────────────┤
 │  Repositories (CRUD / consultas)                    │
 │  cliente, motor, orcamento, preços, config          │
 ├─────────────────────────────────────────────────────┤
 │  Models (SQLModel) — entities.py                    │
 ├─────────────────────────────────────────────────────┤
-│  Core — database.py, paths.py, migration.py,        │
-│         validators.py                               │
+│  Core — database, paths, migration, validators,     │
+│         money (Decimal)                             │
 │  SQLite motorcontrol.db                             │
 └─────────────────────────────────────────────────────┘
 ```
@@ -209,6 +209,7 @@ Bancos antigos podem ainda conter colunas fantasma de migrações pré-Fase B (`
 
 - Edita `empresa_nome`, `empresa_linha_1`, `empresa_linha_2`, `empresa_assinatura`.
 - Backup manual → `backups/backup_motorcontrol_YYYYMMDD_HHMM.db`.
+- Backup automático ao sair → `backups/backup_motorcontrol_saida_YYYYMMDD_HHMMSS.db`.
 
 ### 6.8. Empacotamento
 
@@ -277,7 +278,7 @@ Gera `dist/MotorControl.exe`, copia `motorcontrol.db` e `assets/logo.png` para a
 | Motor com série + FK cliente | FK `cliente_id` (Fase B); série ainda fora da UI | Prontuário por série = Fase D |
 | Offline 100% | WhatsApp usa rede | Atualizar RNF01 ou isolar feature |
 | WAL SQLite | Habilitado (`PRAGMA journal_mode=WAL`) | — |
-| Decimal para dinheiro | float | Risco de arredondamento |
+| Decimal para dinheiro | `Decimal` + `src/core/money.py` (Fase C) | Dados antigos em REAL são coeridos na leitura |
 | Camada de domínio | `OrcamentoService` (Fase B); UI ainda monta formulários | Continuar extraindo regras |
 | Docs 05/13/14 | Alinhados (Fases A/B) | Manter sincronizados com o código |
 
@@ -295,12 +296,13 @@ Gera `dist/MotorControl.exe`, copia `motorcontrol.db` e `assets/logo.png` para a
 
 ### Média
 
-6. Valores monetários em `float`.
-7. Sem testes automatizados (há `docs/08`, zero `test_*.py` no repo). WAL + `foreign_keys=ON` habilitados.
+6. ~~Valores monetários em `float`~~ — `Decimal` via `money.py` (Fase C).
+7. ~~Sem testes automatizados~~ — `tests/` com total, match de preço, PDF path e backup (Fase C). WAL + `foreign_keys=ON` habilitados.
 8. Stubs documentados como planejado (`login_view`, `config.py`) — sem implementação.
 9. Toast com thread em preços.
 10. Fotos com path absoluto — quebram se a pasta mudar.
 11. ~~Duplicidade em preços / CPF só na app~~ — índices UNIQUE + validação de repositório + `IntegrityError` → PT-BR.
+12. ~~Backup só manual~~ — automático ao sair + manual em Config (Fase C).
 
 ### Baixa / higiene
 
@@ -337,9 +339,9 @@ Gera `dist/MotorControl.exe`, copia `motorcontrol.db` e `assets/logo.png` para a
 - [x] **Decisão:** oficializar **orçamento-first** (PRD/visão/regras + este doc). OS completa **não** está no escopo ativo.
 - [x] Orçamento/PDF com dados do motor **sem** exigir rebobinamento.
 - [ ] PDFs adicionais (entrada / garantia) — **futuro condicional**, só se a oficina pedir.
-- [ ] Backup automático periódico ou ao sair.
-- [ ] Testes automatizados mínimos (total do orçamento, match de preço, PDF path).
-- [ ] Trocar `float` por `Decimal` em valores.
+- [x] Backup automático ao sair (`BackupService`; Flet `prevent_close` + `WindowEventType.CLOSE`).
+- [x] Testes automatizados mínimos (total do orçamento, match de preço, PDF path, backup).
+- [x] Trocar `float` por `Decimal` em valores monetários (`src/core/money.py`).
 
 ### Fase D — Escala / operação
 
@@ -382,7 +384,7 @@ Manter junto do `.exe`: `motorcontrol.db`, pasta `assets\` (logo), pasta `backup
 | `04_arquitetura` | Idealizado; reality check na §4 deste doc |
 | `05_modelagem` | As-built em PT (v2.3); UNIQUE/índices; legado EN só no final |
 | `07` segurança | Conceitos; WAL habilitado; validar backups reais |
-| `08` testes | Plano; implementação de testes ainda ausente |
+| `08` testes | Plano + suíte mínima em `tests/` (Fase C) |
 | `09` implantação | Complementar com `build_exe.ps1` |
 | `12_as_built` | Resumo curto; detalhes aqui e na revisão do 12 |
 | `13_manual` | Fluxo real cliente → motor → orçamento → PDF |
@@ -394,10 +396,10 @@ Manter junto do `.exe`: `motorcontrol.db`, pasta `assets\` (logo), pasta `backup
 
 O MotorControl **está operacional** como sistema **orçamento-first**: **cadastro + precificação + orçamento + PDF + WhatsApp + backup**, adequado ao uso diário de uma oficina pequena/média em Windows offline (com exceção do WhatsApp).
 
-A decisão estratégica está **fechada**: o produto é **orçamento-first**. OS completa, PDFs de entrada/garantia e máquina de estados longa ficam como **futuro condicional**, não como meta ativa. A **Fase B** fechou FK `cliente_id`, migração única, CPF/CNPJ opcional validado, `OrcamentoService` e, em seguida, **reforço anti-duplicidade** (UNIQUE + validação de repositório + soft delete com reativação). Um PDF principal permanece o documento operacional.
+A decisão estratégica está **fechada**: o produto é **orçamento-first**. OS completa, PDFs de entrada/garantia e máquina de estados longa ficam como **futuro condicional**, não como meta ativa. A **Fase B** fechou FK `cliente_id`, migração única, CPF/CNPJ e anti-duplicidade. A **Fase C** fechou **Decimal** monetário, **testes mínimos** e **backup ao sair**. Um PDF principal permanece o documento operacional. PDFs extras (entrada/garantia) só se a oficina pedir.
 
-Próximos ganhos de maior valor: itens restantes da Fase C (Decimal, testes, backup automático) e Fase D se a oficina crescer.
+Próximos ganhos de maior valor: Fase D se a oficina crescer (usuários/permissões, série como chave, relatórios).
 
 ---
 
-*Documento gerado a partir da inspeção do código em `src/`, commits do repositório GitHub e da pasta `docs/` existente. Atualizado com validações anti-duplicidade (2026-11-30).*
+*Documento gerado a partir da inspeção do código em `src/`, commits do repositório GitHub e da pasta `docs/` existente. Atualizado com Fase C (2026-11-30).*

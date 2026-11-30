@@ -1,5 +1,6 @@
 ﻿import flet as ft
 import os
+from src.core.money import format_money
 from src.repositories.motor_repo import MotorRepository
 from src.ui.components.motor_card import criar_card_motor
 from src.ui.components.motor_form import MotorFormModal
@@ -278,7 +279,7 @@ class MotorView:
                                         size=13,
                                     ),
                                     ft.Text(
-                                        f"Valor total cobrado: R$ {item['valor_total']:.2f}",
+                                        f"Valor total cobrado: {format_money(item['valor_total'])}",
                                         color=ft.Colors.GREEN_400,
                                         weight=ft.FontWeight.BOLD,
                                     ),

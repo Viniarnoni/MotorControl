@@ -10,6 +10,7 @@ from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.lib import colors
 from sqlmodel import select
 from src.core.database import get_session
+from src.core.money import ZERO, format_money, money
 from src.core.paths import get_logo_path, get_orcamentos_dir
 from src.models.entities import Orcamento, ItemOrcamento, Motor, Cliente
 from src.repositories.config_repo import ConfigRepository
@@ -196,12 +197,12 @@ class PDFService:
             ]
         ]
 
-        valor_rebobinagem = orcamento.valor_rebobinamento or 0.0
-        if valor_rebobinagem < 0.01:
-            valor_rebobinagem = 0.0
+        valor_rebobinagem = money(orcamento.valor_rebobinamento)
+        if valor_rebobinagem < money("0.01"):
+            valor_rebobinagem = ZERO
 
         # 1. BLOCO DE REBOBINAGEM (opcional — só se houver valor)
-        if valor_rebobinagem > 0:
+        if valor_rebobinagem > ZERO:
             descricao_rebo = "Rebobinamento de motor elétrico"
             if motor:
                 partes = []
@@ -222,8 +223,8 @@ class PDFService:
             dados_tabela_pecas.append([
                 Paragraph("1", estilo_texto),
                 Paragraph(descricao_rebo, estilo_texto),
-                Paragraph(f"R$ {valor_rebobinagem:.2f}", estilo_tabela_dir),
-                Paragraph(f"R$ {valor_rebobinagem:.2f}", estilo_tabela_dir)
+                Paragraph(format_money(valor_rebobinagem), estilo_tabela_dir),
+                Paragraph(format_money(valor_rebobinagem), estilo_tabela_dir)
             ])
             dados_tabela_pecas.append([
                 Paragraph("", estilo_texto), Paragraph("", estilo_texto),
@@ -235,8 +236,8 @@ class PDFService:
             dados_tabela_pecas.append([
                 Paragraph(str(item.quantidade), estilo_texto),
                 Paragraph(item.descricao, estilo_texto),
-                Paragraph(f"R$ {item.preco_unitario:.2f}", estilo_tabela_dir),
-                Paragraph(f"R$ {item.preco_total:.2f}", estilo_tabela_dir)
+                Paragraph(format_money(item.preco_unitario), estilo_tabela_dir),
+                Paragraph(format_money(item.preco_total), estilo_tabela_dir)
             ])
             # Pula uma linha em branco após cada peça para manter o espaçamento do modelo
             dados_tabela_pecas.append([
@@ -244,15 +245,15 @@ class PDFService:
             ])
 
         # 3. BLOCO EXCLUSIVO DE MÃO DE OBRA GERAL
-        if orcamento.valor_mao_de_obra > 0:
+        if money(orcamento.valor_mao_de_obra) > ZERO:
             # Modificação: Pega o texto digitado no formulário ou usa um padrão se estiver vazio
             desc_mao_de_obra = orcamento.descricao_mao_de_obra if orcamento.descricao_mao_de_obra else "Mão de Obra Geral / Serviços de Montagem"
             
             dados_tabela_pecas.append([
                 Paragraph("", estilo_texto),
                 Paragraph(desc_mao_de_obra, estilo_texto),
-                Paragraph(f"R$ {orcamento.valor_mao_de_obra:.2f}", estilo_tabela_dir),
-                Paragraph(f"R$ {orcamento.valor_mao_de_obra:.2f}", estilo_tabela_dir)
+                Paragraph(format_money(orcamento.valor_mao_de_obra), estilo_tabela_dir),
+                Paragraph(format_money(orcamento.valor_mao_de_obra), estilo_tabela_dir)
             ])
             # Pula uma linha em branco após a mão de obra
             dados_tabela_pecas.append([
@@ -283,7 +284,7 @@ class PDFService:
             [
                 Paragraph(f"<b>Data:</b> {data_str}", estilo_texto),
                 Paragraph(f"<b>Ass:</b> {dados_empresa['empresa_assinatura']}", estilo_tabela_centro),
-                Paragraph(f"<b>TOTAL: R$: {orcamento.calcular_total():.2f}</b>", estilo_tabela_dir)
+                Paragraph(f"<b>TOTAL: {format_money(orcamento.calcular_total())}</b>", estilo_tabela_dir)
             ]
         ]
         tabela_rodape = Table(dados_rodape, colWidths=[150, 225, 150])

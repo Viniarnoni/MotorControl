@@ -6,12 +6,14 @@ para a UI não falar SQL direto nesses fluxos.
 
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import Any, Optional
 
 from sqlmodel import select
 
 from src.core.database import get_session
 from src.core.db_errors import traduzir_integrity_ou_none
+from src.core.money import ZERO, money
 from src.models.entities import (
     STATUS_ORCAMENTO,
     Cliente,
@@ -58,11 +60,11 @@ class OrcamentoService:
 
     @staticmethod
     def validar_conteudo(
-        valor_rebobinamento: float,
-        valor_mao_de_obra: float,
-        valor_pecas: float,
+        valor_rebobinamento: Decimal | float | int | str,
+        valor_mao_de_obra: Decimal | float | int | str,
+        valor_pecas: Decimal | float | int | str,
     ) -> None:
-        if valor_rebobinamento <= 0 and valor_mao_de_obra <= 0 and valor_pecas <= 0:
+        if money(valor_rebobinamento) <= ZERO and money(valor_mao_de_obra) <= ZERO and money(valor_pecas) <= ZERO:
             raise OrcamentoServiceError(
                 "Inclua ao menos peças, mão de obra ou rebobinamento. "
                 "O motor já fica no orçamento/PDF pelo cadastro."
@@ -75,8 +77,8 @@ class OrcamentoService:
                 orcamento_id=0,
                 descricao=item["nome"],
                 quantidade=item["qtd"],
-                preco_unitario=item["preco_uni"],
-                preco_total=item["total"],
+                preco_unitario=money(item["preco_uni"]),
+                preco_total=money(item["total"]),
             )
             for item in itens_pecas
         ]
@@ -100,8 +102,8 @@ class OrcamentoService:
     def salvar(
         motor: Motor,
         *,
-        valor_rebobinamento: float,
-        valor_mao_de_obra: float,
+        valor_rebobinamento: Decimal | float | int | str,
+        valor_mao_de_obra: Decimal | float | int | str,
         descricao_mao_de_obra: str | None,
         itens_pecas: list[dict[str, Any]],
         observacoes: str | None = None,
@@ -109,7 +111,12 @@ class OrcamentoService:
         status: str = "Pendente",
     ) -> int:
         """Cria ou atualiza orçamento + itens. Retorna o id persistido."""
-        total_pecas = sum(float(item.get("total") or 0) for item in itens_pecas)
+        valor_rebobinamento = money(valor_rebobinamento)
+        valor_mao_de_obra = money(valor_mao_de_obra)
+        total_pecas = ZERO
+        for item in itens_pecas:
+            total_pecas += money(item.get("total") or 0)
+        total_pecas = money(total_pecas)
         OrcamentoService.validar_conteudo(
             valor_rebobinamento, valor_mao_de_obra, total_pecas
         )
@@ -173,8 +180,8 @@ class OrcamentoService:
                             orcamento_id=id_vinculo,
                             descricao=item["nome"],
                             quantidade=item["qtd"],
-                            preco_unitario=item["preco_uni"],
-                            preco_total=item["total"],
+                            preco_unitario=money(item["preco_uni"]),
+                            preco_total=money(item["total"]),
                         )
                     )
                 session.commit()
